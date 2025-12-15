@@ -1,0 +1,61 @@
+1. Database Schema Alignment: I see that you already have GetTxLogs and ContractABIs tables, but the new DDL specifies different table structures (like ScpProcess, ehEventHeuristics, etc.). Should I:
+    a. Create the new sidecar tables alongside existing ones? No, the DDL is update, please re-read the Project Knowledge look for the dexswapx.sql
+    b. Migrate existing data to the new schema? No migration is needed. 
+    c. Create a hybrid approach that works with both? Not needed. 
+
+2. Integration with Existing Runners: You have existing getlog_abi_runner.py and wallet_find_runner.py. Should the new wallet extraction system:
+    a. Replace the existing wallet_find_runner entirely? No, Please write the code from scrach, do not use the previous wallet_find_runner program. 
+    b. Extend the existing getlog_abi_runner with wallet extraction capabilities? No, there are new tables, please use these table 
+    c. Create a completely separate runner that coordinates with existing ones? Yes and no, there is no coordinates, however, please use the supporting infrastructure database, api, monitoring, utils, etc. 
+
+
+3. Provider Configuration: I see NowNodes (NN) and Alchemy (AY) providers in your existing code. The new system mentions eth_getCode and transaction APIs. Should I:
+
+    a. Use the existing provider infrastructure? Yes, the existing API infrastructure.
+    b. Create new provider adapters specifically for wallet extraction? Yes, maybe needed or modify the existing one with new endpoints. 
+    c. Extend existing providers with new RPC methods? Possible, need to see what is needed. 
+
+4. Processing State Management: Your existing system uses WalletProcessingState table. Should the new ScpProcess table:
+
+    a. Replace the existing state management? New runner new state management -- side car processing is the new table managing the state. 
+    b. Work alongside it with different responsibilities? no, using the side car processing, see table ScpProcess
+    c. Migrate existing state data? Not needed, use the side car processing.
+
+5. ABI Integration: I see you have ContractABIs table and ABI fetching logic. Should the wallet extraction system:
+
+    a. Use existing ABI infrastructure as-is? No, may need to create a new provider or new endpoint on existing providers
+    b. Enhance it with the new event heuristics system?  If needed, need to have a good reason to enhance the table.
+    c. Create separate ABI handling for wallet extraction? No, please use or enhance the current API module.
+
+
+6. Configuration Scope: Your existing config uses prefixes like pr_, fw_, ga_. Should the new system:
+
+    a. Use existing fw_ (find wallet) prefix? Yes we will use the fw_, I have removed all of the existing fw_.  As we need variables, I will add them to the SystemConfig table. 
+    b. Create new prefixes for the 4 modules (runner, processor, service, crud)?
+        find_wallet_runner
+        find_wallet_processor
+        find_wallet_service
+         find_wallet_runner_crud       
+    c. Extend existing configuration with new wallet extraction settings? I have removed all of the existing fw_. As we need variables, I will add them to the SystemConfig table. 
+
+
+Final Questions:
+
+1. ScpProcess Primary Key: I notice the DDL shows ScpGtlKey BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, but the specification mentions it should reference GetTxLogs.GtlKey. Should this be:
+
+    a. A foreign key reference to GetTxLogs.GtlKey instead of auto-increment? This is a design decision, provide the pro and con to both designs and we can make a final decision 
+    b. Or keep it as auto-increment and add a separate foreign key column? This is a design decision, provide the pro and con to both designs and we can make a final decision 
+
+2. Provider API Extensions: For the new RPC methods needed (eth_getCode, eth_getTransactionByHash), should I:
+
+    a. Add these methods to existing provider adapters (nownodes.py, alchemy.py)? If needed the first provider will be nownodes, and if we need more throughput we can add alchemy.
+    b. Create a new adapter specifically for wallet extraction APIs? May be need, let wait and see. 
+
+
+
+3. Configuration Variables: Since you've removed existing fw_ configs, which specific configuration parameters should I prioritize for the SystemConfig table? The key ones I see needed are:
+
+    a. Batch sizes for each processing lane - whatever is needed?
+    b. RPC rate limits and quotas - whatever is needed?
+    c. Confidence score thresholds - whatever is needed?
+    d. Worker concurrency settings - whatever is needed?

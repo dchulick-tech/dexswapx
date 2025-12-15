@@ -1,0 +1,97 @@
+# Core Python Dependencies
+# Python 3.10+ required
+
+# Async I/O and HTTP
+aiohttp>=3.9.0
+httpx>=0.25.0
+requests>=2.31.0
+urllib3>=2.1.0
+
+# Database
+mysql-connector-python>=8.2.0
+pymysql>=1.1.0
+SQLAlchemy>=2.0.23  # Optional but recommended for ORM
+
+# Data Processing
+pandas>=2.1.4
+numpy>=1.26.2
+
+# Configuration & Environment
+python-dotenv>=1.0.0
+pyyaml>=6.0.1
+toml>=0.10.2
+
+# Data Validation
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
+
+# Error Handling & Retries
+tenacity>=8.2.3
+backoff>=2.2.1
+
+# Logging & Monitoring
+structlog>=23.2.0
+python-json-logger>=2.0.7
+colorama>=0.4.6  # For colored console output
+
+# Web3 & Blockchain (if needed)
+web3>=6.11.0
+eth-account>=0.10.0
+eth-utils>=2.3.0
+
+# Testing
+pytest>=7.4.3
+pytest-asyncio>=0.21.1
+pytest-cov>=4.1.0
+pytest-mock>=3.12.0
+faker>=20.1.0
+freezegun>=1.4.0
+responses>=0.24.1  # For mocking HTTP requests
+
+# Code Quality
+black>=23.12.0
+flake8>=6.1.0
+mypy>=1.7.1
+pylint>=3.0.3
+isort>=5.13.2
+
+# Pre-commit
+pre-commit>=3.6.0
+
+# Metrics & Monitoring
+prometheus-client>=0.19.0
+
+# Utilities
+click>=8.1.7  # CLI framework
+rich>=13.7.0  # Beautiful terminal output
+tqdm>=4.66.1  # Progress bars
+
+# Caching (optional but recommended)
+redis>=5.0.1
+hiredis>=2.3.2  # C parser for Redis
+
+# Task Queue (optional - for production scaling)
+# celery>=5.3.4
+# flower>=2.0.1  # Celery monitoring
+
+# Error Tracking (optional - for production)
+# sentry-sdk>=1.39.1
+
+# Observability (optional - for production)
+# opentelemetry-api>=1.21.0
+# opentelemetry-sdk>=1.21.0
+# opentelemetry-instrumentation>=0.42b0
+
+# Date/Time utilities
+python-dateutil>=2.8.2
+pytz>=2023.3
+
+# Type hints (backports for older Python versions)
+typing-extensions>=4.9.0
+
+# Security
+cryptography>=41.0.7
+
+# Documentation (optional)
+# sphinx>=7.2.6
+# sphinx-rtd-theme>=2.0.0

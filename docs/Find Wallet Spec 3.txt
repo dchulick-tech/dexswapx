@@ -1,0 +1,82 @@
+What it is (the big picture)
+
+This is a 4-module pipeline that discovers wallet addresses interacting with pools/contracts by reading blockchain logs you’ve already ingested into MySQL, decoding them, and then writing back structured “wallet interactions.” It’s built to run multiple workers safely and continuously.
+
+	-	Runner (CLI): boots the system, loads config, checks health, launches workers, logs stats, and shuts down cleanly.
+	-	Processor (workers): each worker “claims” an address shard, processes its logs lane-by-lane (Fast → Normal → Deep), and marks DB state.
+	-	Service (business logic): decodes logs using ABI/common signatures, applies fallbacks (e.g., tx.from, router recipient), classifies EOA vs contract, and emits wallet interactions.
+	-	CRUD (DB I/O): every query/update—claim/release, batches, caching decoded logs/tx/meta, infra filters, and upserts—lives here.
+
+Why it does this
+
+	- 	Throughput & safety: address-level “shards” let many workers run concurrently without stepping on each other (claims are stamped + released).
+	- 	Precision: tiered lanes prioritize high-signal events first, then broaden. This keeps fast discovery snappy while still allowing deep/fallback passes when enabled.
+	- 	Data hygiene: everything funnels through explicit DB operations with idempotent writes (e.g., ON DUPLICATE for decoded logs and interactions).
+
+How it runs (step-by-step)
+1) Runner starts up
+
+	- 	Loads settings (workers, batch sizes, intervals, thresholds).
+	- 	Validates health: DB reachable, service OK, and the required tables exist (ScpProcess, dlDecodedLogs, txTransactions, adAddressDirectory, iaInfraAddresses, wiWalletInteractions, GetTxLogs, ContractABIs).
+	- 	Optionally runs an initial sync (placeholder/no-op to avoid crashes). Then launches N workers via the ProcessorCoordinator and, if configured, a background health loop that polls stats.
+
+2) Coordinator manages workers
+
+	- 	Spawns workers, keeps their asyncio tasks, monitors for completion/failure, optionally restarts failed ones, logs coordinator-level stats, and shuts everything down on exit.
+
+3) Each worker’s loop (Processor)
+
+For each iteration:
+
+	-	Claim an address shard: ask CRUD for the next address that’s pending or whose previous claim expired (uses ScpClaimedBy/At to avoid races). The claim is stamped in DB.
+	-	Process by lanes (Fast → Normal → Deep). For each lane:
+	-	Pull a batch of claimed logs for that address+lane.
+	-	Hand the batch to the Service to decode & extract wallet candidates and emit interactions (details below).
+	-	Update ScpState for the processed logs (or reset if something failed so they can retry).
+	-	Release the claim so other workers can pick that address in the future if more logs arrive. Stats are updated continuously.
+
+4) What the Service does for each batch
+
+Decode each log:
+
+	-	Try contract-specific ABI from ContractABIs.
+	-	If no ABI or no match, fall back to common event signatures (e.g., ERC-20 Transfer, Uniswap Swap/Mint/Burn) to extract addresses from topics.
+	-	Extract candidates (addresses + roles + context) from decoded results.
+	-	Fallbacks (only for logs that yielded no candidates):
+	-	TX fallback: infer wallet from tx.from.
+	-	Router fallback: parse well-known router calls to extract recipient (e.g., Uniswap V2 swapExactTokensForTokens, where to is a head word in calldata).
+	-	Classify candidate addresses via batched eth_getCode:
+	-	Cache results; contracts get lower confidence; EOAs keep higher. Results can be cached into adAddressDirectory.
+	-	Filter infra: drop addresses present in iaInfraAddresses (routers, etc.).
+	-	Emit interactions: upsert (wallet, pool, tx, role, confidence, source) into wiWalletInteractions, deduping within the batch.
+
+5) CRUD’s responsibilities (DB layer)
+
+	-	Sidecar pipeline: ScpProcess stores items to handle, with states & queues (lanes). CRUD exposes:
+	-	Claim/release address shards.
+	-	Fetch batches for a claimed address and lane.
+	-	Update states in bulk.
+	-	Clean up stale claims.
+
+	Caches:
+		-	dlDecodedLogs (decoded events)
+		-	txTransactions (tx metadata, input, from/to),
+		-	adAddressDirectory (EOA/contract classification),
+		-	iaInfraAddresses (infra filter),
+		-	wiWalletInteractions (final output).
+
+	Health & stats: quick aggregate counts and lane distributions for monitoring.
+		-	A concrete “one cycle” example
+		-	Worker claims address 0x…ABCD.
+		-	Pulls 500 “Fast” logs for that address from ScpProcess.
+
+	Service decodes: many are ERC-20 Transfer; it extracts from/to from topics as wallet candidates. Some logs need fallbacks (use tx.from and select router recipient if applicable).
+		-	Service classifies candidates (EOA vs contract) and filters infra. Only high-confidence remain.
+		-	Upsert resulting interactions to wiWalletInteractions and mark those ScpProcess rows as processed.
+		-	Worker repeats for “Normal” and “Deep” lanes (if enabled) for the same address, then releases the claim.
+		-	What to expect at runtime
+		-	Runner logs health checks, number of active workers, total logs processed, wallets found, and final throughput.
+		-	Coordinator logs worker spawn/complete and aggregate rates.
+		-	Workers log claimed addresses, lane progress, batch timing, and safe releases (even on error).
+		-	CRUD logs DB upserts/bulk ops and surfaces health/consistency checks.
+

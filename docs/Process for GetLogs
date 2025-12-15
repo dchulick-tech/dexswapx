@@ -1,0 +1,102 @@
+Here’s a clear end-to-end view of how a single worker_id runs through your stack to fetch logs and store them — showing where multiple adapters (Alchemy → NowNodes) and per-worker sessions come into play.
+
+Flow (Service → Wrapper → Facade → Adapter → Manager)
+
+
+
+
+┌─────────────────────┐
+│ getlog_abi_service  │  (runner service; no API/SQL inside)
+│  fetch_and_store_   │
+│  logs(worker_id, …) │
+└────────┬────────────┘
+         │ calls api.get_logs(addrs, from_block, to_block)
+         ▼
+┌─────────────────────┐
+│ ApiWrapper          │  (thin pass-through)
+│  get_logs(...)      │─────────────────────────────────┐
+└────────┬────────────┘                                 │
+         │ delegates to                                 │
+         ▼                                              │
+┌─────────────────────┐                                  │
+│ ApiFacade           │  (routing + TTL cache + fallback)│
+│  get_logs(...)      │                                  │
+│  route_get_logs=    │                                  │
+│   "alchemy>nownodes"│                                  │
+└───────┬─────────────┘                                  │
+        │ chooses adapter that has Capability.GET_LOGS   │
+        ├──────────────────────────┐                     │
+        │                          │                     │
+        ▼                          ▼                     │
+┌─────────────────────┐    ┌──────────────────────┐      │
+│ AlchemyAdapter      │    │ NowNodesAdapter      │      │
+│  get_logs(...)      │    │  get_logs(...)       │◄─────┘ fallback if Alchemy fails
+│  (JSON-RPC/HTTP)    │    │  (JSON-RPC/HTTP)     │
+│  per-worker session │    │  per-worker session  │
+└────────┬────────────┘    └─────────┬────────────┘
+         │ normalized LogEntry DTOs   │
+         └──────────────┬─────────────┘
+                        ▼
+              (list[LogEntry])
+                        │
+                        ▼
+┌─────────────────────┐
+│ getlog_abi_service  │  _to_gettxlogs_row(...)
+│  shapes rows        │
+└────────┬────────────┘
+         │ rows (values tuple) in batches of 1000
+         ▼
+┌─────────────────────┐
+│ DatabaseManager     │  (manager.py – all CRUD lives here)
+│  execute_many(sql,  │  → within txn per chunk
+│   rows[0:1000])     │  → commit / rollback per chunk
+└─────────────────────┘
+
+
+What each layer is responsible for 
+
+- getlog_abi_service.py (runner service):
+    > Orchestrates the job window (addresses, from/to blocks).
+    > Calls api.get_logs(...) once; no provider specifics, no HTTP here.
+    > Converts each LogEntry → (GtlBlockNumber, GtlAddress[BINARY20], GtlData[BLOB], GtlSessionId, GtlTopic0..3, GtlTxHash, GtlLogIndex, GtlRemoved).
+    > Hands batches of 1000 rows to Manager → execute_many(...).
+
+- ApiWrapper → ApiFacade:
+    > Wrapper: thin pass-through so services never touch adapters directly.
+    > Facade: reads route_get_logs (e.g., "alchemy>nownodes") and picks the first adapter that supports GET_LOGS, falling back on failures. It also applies TTL caching.
+
+- Adapters (Alchemy, NowNodes):
+    > Do the actual JSON-RPC/HTTP (eth_getLogs).
+    > Produce normalized DTOs (e.g., LogEntry) so upstream is provider-agnostic.
+    > Use per-worker sessions/semaphores (via API layer if you call worker variants) for concurrency.
+
+- manager.py (CRUD only):
+    > Owns all DB I/O.
+    > Provides execute_many(...) (batched, transactional) for GetTxLogs and small helpers like upsert_contract_abi(...) for ABI storage.
+    > Optionally records per-worker performance (in ProcessingPerformanceLog).
+
+Typical call sequence (single worker_id)
+
+1. Service decides a block window and addresses for this worker.
+2. Service → ApiWrapper → ApiFacade: get_logs(addrs=[…], from_block, to_block)
+    > Facade routes to AlchemyAdapter first; on error/rate-limit, falls back to NowNodesAdapter.
+3. Adapter returns List[LogEntry] normalized.
+4. Service shapes rows for GetTxLogs and calls Manager:
+    > execute_many(INSERT …, rows[0:1000]) (commit)
+    > execute_many(INSERT …, rows[1000:2000]) (commit) …
+5. (Optional) Manager writes per-worker perf metrics.
+
+Where the unique worker IDs live
+    > API side: if you use worker-aware calls (e.g., your get_nownodes_logs_worker(worker_id=...) or the adapters’ internal per-worker pools), each worker gets:
+        @ its own aiohttp session (connection reuse),
+        @ its own semaphore (per-worker throttle),
+        @ per-worker request counters/stats.
+
+    > Manager side: you can pass worker_id to manager’s perf-logging helpers to persist counts and durations tagged by worker.
+
+Config knobs you’ll use
+    
+    > rt_get_logs: "alchemy>nownodes" (routing order).
+    > Concurrency: per-worker semaphore size and global rate-limit settings (in your API layer).
+    > Batching: service’s batch_size=1000 for inserts into GetTxLogs.
+

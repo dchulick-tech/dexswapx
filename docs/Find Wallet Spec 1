@@ -1,0 +1,387 @@
+0. Overview
+  The information will be stored in a MySQL database.  The data was pulled from the LP pools on dexscreener for the swapx dex.  The objective is to retrieve all wallets that interacted with the LP pools.  The data was pulls by using the eth_getlog transactions for the LP pool address and store the information in the GetTxLogs table.  The objective is to read through the GetTxLogs table and retreive the wallets using the ABI contracts and whatever means possible. Skip the transactions that don't have wallets in the log.  
+A. Objectives
+  1) Fast method to find wallets
+    Prioritize logs most likely to contain wallet addresses using lightweight heuristics (by topic0).
+    Route high-signal events (e.g., Swap/Mint/Burn/Transfer) to a fast lane ahead of all others.
+    Minimize CPU/RPC by deferring deep decoding/trace to later lanes.
+    Guarantee idempotent, restart-safe selection so re-runs don’t redo work.
+  2) Marking logs that will / will not have wallets
+    Classify every log with stable flags: will-yield, may-yield, won’t-yield (e.g., Sync).
+    Record classification provenance (why a log was skipped or queued) for auditability.
+    Maintain per-address (pair/router/token) processing queues to enable sharded parallelism.
+    Continuously update classification accuracy using feedback from downstream decoding.
+  3) Decoding the Contract ABI to determine logs with / without wallets
+    Build a canonical mapping of topic0 → event schema across all ABIs.
+    Detect address-typed parameters (indexed & non-indexed) and their semantic roles (from, to, sender, owner, recipient).
+    Identify events that structurally cannot produce wallet candidates and mark them early.
+    Persist normalized, decoded event arguments to avoid re-decoding.
+  4) Verifying wallets via API calls
+    Confirm EOA vs contract with eth_getCode (or equivalent) and cache results.
+    Enrich logs missing explicit wallets by fetching tx.from / tx.to / input via transaction APIs.
+    Validate inferred recipients from router inputs where pool events are insufficient.
+    Assign confidence scores to every candidate (event → router input → tx.from → trace).
+  5) Accessing additional blockchain data when logs are insufficient
+    Recover missing wallet attribution via transaction metadata; only escalate to traces for a small, hard tail.
+    Decode router function inputs to retrieve recipient/to where applicable.
+    Optionally leverage traces for internal call chains when tx.from is a contract.
+    Keep strict budgets/quotas for expensive calls; escalate only when required for coverage.
+  6)Cross-cutting objectives (for near-100% accurate capture)
+    Completeness: Combine pool events, token Transfers involving the pair, router inputs, and tx metadata to cover all interaction paths.
+    Precision: Filter out known infra (pairs, routers, position managers, canonical tokens) so only true wallets remain.
+    Confidence & provenance: Tag each emitted wallet with role, source, and confidence for downstream filtering.
+    Performance: Batch, cache, and shard by emitting address to maximize throughput and minimize RPC cost.
+    Idempotency & integrity: Use unique constraints and state flags so reprocessing is safe and deterministic.
+    Observability: Expose metrics (hit rates, skip rates, EOA ratio, RPC latency) and sample audits to continually improve heuristics.
+
+B) Architecture (4 modules)
+  1) runner (CLI / orchestration)
+    Purpose: Process manager + CLI. Spawns N workers, each continuously claims a shard (GtlAddress) and processes its logs.
+      Core responsibilities
+        Parse CLI/env (e.g., --workers 8 --rpc http://... --batch 1000).
+        Spawn worker processes/threads.
+        Health/metrics heartbeat (prometheus/JSON).
+        Graceful shutdown (SIGINT/SIGTERM).
+      Key entrypoints
+        main() → loads config, starts Runner(app_config).run()
+        Runner.run() → spawn Processor(worker_id).loop()
+        Config knobs
+  2) processor (work loop / shard claim)
+    Purpose: Claim one GtlAddress shard at a time, pull a batch of triaged logs, call the service to decode/enrich, and write results via crud.
+    Core responsibilities
+      Claim an address shard (FOR UPDATE SKIP LOCKED) from a queue view.
+      Pull logs for that address by block range & GtlQueue (fast-lane first).
+      Call service.decode_logs_and_emit_wallets(rows).
+      Advance state flags (GtlProcState) and release shard.
+    Key methods
+      claim_next_address(worker_id) -> bytes20
+      fetch_log_batch(address, lane, limit) -> List[rows]
+      mark_done(gtl_keys)
+      bump_for_followup(gtl_keys, lane=normal or deep)
+      Sharding
+      One worker ↔ one GtlAddress (pair or token) at a time → no per-pair contention, hot caches, sequential log order for correctness.
+  3) service (domain logic)
+    Purpose: Triage → ABI decode → candidate extraction → EOA test → fallbacks (tx.from, router input) → emit WalletInteractions.
+      Core responsibilities
+        Build topic0→event map from ContractABIs.
+        Decode events (indexed/non-indexed).
+        Extract address-typed args; map roles (sender, to, owner, from…).
+        Batch RPC: eth_getCode, eth_getTransactionByHash.
+        Optional: router input decode; traces (rare tail).
+        Confidence scoring and infra filtering.
+      Key methods
+        decode_logs_and_emit_wallets(rows) -> Stats
+        classify_addresses(addresses) -> {addr: is_contract}
+        fetch_tx_meta(tx_hashes) -> {tx_hash: (from, to, input, block)}
+        decode_router_input(tx) -> Optional[recipient]
+  4) crud (DB I/O + locking)
+    Purpose: All SQL, migrations, and upserts. Encapsulates idempotency and concurrency semantics.
+      Core responsibilities
+        DDL migrations.
+        Fast triage updates (GtlClass, GtlHasAddrField, GtlLikelyWallet, GtlSkip, GtlQueue, GtlProcState).
+        Claiming shards and rows (FOR UPDATE SKIP LOCKED).
+        Upsert decoded logs, candidates, interactions, transactions, address directory.
+        Small helper lookups (infra addresses, event heuristics).
+      Key methods
+        claim_address_shard(worker_id) -> Optional[address]
+        select_logs_for_address(address, lane, limit)
+        upsert_decoded_log(gtl_key, event_name, args_json, has_addr)
+        upsert_wallet_candidates(batch)
+        upsert_transactions(batch)
+        upsert_address_directory(batch)
+        upsert_wallet_interactions(batch)
+        advance_proc_state(gtl_keys, new_state)
+C) New/Updated DDL
+  1) Data model (raw + sidecar)
+    Raw (unchanged): GetTxLogs, ContractABIs (you already have them).
+    Sidecar (all 3-char prefixes):
+    ScpProcess — per-log workflow/claims/triage
+    ehEventHeuristics — topic0 → triage hints (no RPC)
+    dlDecodedLogs — per-log decode cache
+    txTransactions — tx.from/tx.to/input/status cache
+    adAddressDirectory — cache of EOA vs contract (+ optional labels)
+    iaInfraAddresses — routers/pairs/tokens/posmgr etc.
+    wiWalletInteractions — final deduped wallet interactions
+    mrMirror — (optional) tiny mirror of hot columns for scheduling if raw scans get heavy
+  2) Tables and fields
+    -- ======================================================================
+    -- ScpProcess: sidecar work/state table (1 row per GetTxLogs.GtlKey)
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS ScpProcess (
+      ScpGtlKey        BIGINT UNSIGNED NOT NULL,
+      PRIMARY KEY (ScpGtlKey),
+
+      -- Denormalized scheduler fields
+      ScpGtlAddress    BINARY(20)     NOT NULL,
+      ScpGtlBlockNumber INT UNSIGNED  NOT NULL,
+      ScpGtlTxHash     VARCHAR(66)    NOT NULL,
+      ScpGtlLogIndex   INT UNSIGNED   NOT NULL,
+      ScpGtlTopic0     VARBINARY(32)  NULL,
+      ScpGtlRemoved    TINYINT(1)     NOT NULL DEFAULT 0,
+
+      -- Triage/workflow
+      ScpClass         TINYINT UNSIGNED   NULL,
+      ScpHasAddrField  TINYINT(1)         NOT NULL DEFAULT 0,
+      ScpLikelyWallet  TINYINT(1)         NOT NULL DEFAULT 0,
+      ScpSkip          TINYINT(1)         NOT NULL DEFAULT 0,
+      ScpQueue         SMALLINT UNSIGNED  NULL,
+      ScpState         TINYINT UNSIGNED   NOT NULL DEFAULT 0,
+      ScpNeedsTrace    TINYINT(1)         NOT NULL DEFAULT 0,
+
+      -- Worker claim/retry
+      ScpClaimedBy     VARCHAR(64)    NULL,
+      ScpClaimedAt     TIMESTAMP      NULL,
+      ScpAttempts      SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+      ScpLastError     VARCHAR(255)   NULL,
+
+      -- Audit
+      ScpCreatedAt     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      ScpUpdatedAt     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+      -- Indexes
+      UNIQUE KEY uk_scp_tx_log (ScpGtlTxHash, ScpGtlLogIndex),
+      INDEX idx_scp_addr_lane_state (ScpGtlAddress, ScpQueue, ScpSkip, ScpState, ScpGtlBlockNumber, ScpGtlLogIndex),
+      INDEX idx_scp_lane_state (ScpQueue, ScpSkip, ScpState, ScpGtlBlockNumber, ScpGtlLogIndex),
+      INDEX idx_scp_topic0 (ScpGtlTopic0),
+      INDEX idx_scp_claim (ScpState, ScpClaimedBy, ScpClaimedAt)
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- ehEventHeuristics: topic0 → triage flags (no RPC)
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS ehEventHeuristics (
+      EhTopic0       VARBINARY(32) PRIMARY KEY,
+      EhEventName    VARCHAR(128)   NULL,
+      EhClass        TINYINT UNSIGNED NOT NULL,
+      EhHasAddr      TINYINT(1)     NOT NULL,
+      EhLikelyWallet TINYINT(1)     NOT NULL,
+      EhNote         VARCHAR(128)   NULL,
+      EhUpdatedAt    TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- dlDecodedLogs: decoded event args cache
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS dlDecodedLogs (
+      DlKey        BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      DlGtlKey     BIGINT UNSIGNED NOT NULL,
+      DlEventName  VARCHAR(128),
+      DlArgsJson   JSON,
+      DlHasAddress TINYINT(1) NOT NULL DEFAULT 0,
+      DlCreatedAt  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uk_dl_gtl (DlGtlKey)
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- txTransactions: transaction metadata (tx.from/tx.to/input)
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS txTransactions (
+      TxHash        VARCHAR(66) PRIMARY KEY,
+      TxFrom        BINARY(20) NULL,
+      TxTo          BINARY(20) NULL,
+      TxInput       LONGBLOB   NULL,
+      TxBlockNumber INT UNSIGNED NULL,
+      TxStatus      TINYINT    NULL,
+      TxCreatedAt   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_txtx_from  (TxFrom),
+      INDEX idx_txtx_to    (TxTo),
+      INDEX idx_txtx_block (TxBlockNumber)
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- adAddressDirectory: cache for EOA vs contract
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS adAddressDirectory (
+      AdAddress        BINARY(20) PRIMARY KEY,
+      AdIsContract     TINYINT(1)  NOT NULL,
+      AdLabel          VARCHAR(64) NULL,
+      AdFirstSeenBlock INT UNSIGNED NULL,
+      AdUpdatedAt      TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- iaInfraAddresses: known infra (routers/pairs/tokens)
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS iaInfraAddresses (
+      IaAddress   BINARY(20) PRIMARY KEY,
+      IaRole      ENUM('router','factory','pair','token','multicall','posmgr','other') NOT NULL,
+      IaSource    VARCHAR(64),
+      IaNote      VARCHAR(255),
+      IaCreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- wiWalletInteractions: final deduped wallet interactions
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS wiWalletInteractions (
+      WiKey        BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      WiWallet     BINARY(20)  NOT NULL,
+      WiPool       BINARY(20)  NOT NULL,
+      WiTxHash     VARCHAR(66) NOT NULL,
+      WiGtlKey     BIGINT UNSIGNED NOT NULL,
+      WiEventName  VARCHAR(128) NOT NULL,
+      WiRole       VARCHAR(32)  NOT NULL,
+      WiConfidence TINYINT      NOT NULL,
+      WiSource     VARCHAR(16)  NOT NULL,
+      WiCreatedAt  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+      UNIQUE KEY uk_wi_wallet_pool_tx (WiWallet, WiPool, WiTxHash, WiRole),
+      INDEX idx_wi_wallet (WiWallet),
+      INDEX idx_wi_pool   (WiPool),
+      INDEX idx_wi_tx     (WiTxHash)
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+    -- ======================================================================
+    -- mrMirror: optional hot-column mirror (only if raw scans too heavy)
+    -- ======================================================================
+    CREATE TABLE IF NOT EXISTS mrMirror (
+      MrGtlKey        BIGINT UNSIGNED PRIMARY KEY,
+      MrGtlAddress    BINARY(20)    NOT NULL,
+      MrGtlBlockNumber INT UNSIGNED NOT NULL,
+      MrGtlTxHash     VARCHAR(66)   NOT NULL,
+      MrGtlLogIndex   INT UNSIGNED  NOT NULL,
+      MrGtlTopic0     VARBINARY(32) NULL,
+      MrGtlRemoved    TINYINT(1)    NOT NULL DEFAULT 0,
+      UNIQUE KEY uk_mr_tx_log (MrGtlTxHash, MrGtlLogIndex),
+      INDEX idx_mr_addr_block (MrGtlAddress, MrGtlBlockNumber),
+      INDEX idx_mr_topic0 (MrGtlTopic0)
+    ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+D) Processing model (workers & lanes)
+    Workers then:
+      Decode fast-lane first (Swap/Mint/Burn/Transfer by topic0 via ehEventHeuristics).
+      Write candidates/interactions (EOA-only unless configured to keep unknowns).
+      Advance state in ScpProcess → ScpState=2/4 accordingly.
+    Lanes / queues
+      ScpQueue=10 fast: pool core + ERC-20 Transfer
+      ScpQueue=20 normal: unknowns, router upsert_wallet_candidates
+      ScpQueue=30 deep: trace tail (rare)
+    State
+      ScpState=0 new → 1 triaged → 2 decoded → 3 emitted (if you want) → 4 done
+      ScpSkip=1 never process (e.g., Sync/housekeeping; or conclusively no wallet)
+
+E) Processing order (service)
+    From logs (primary path):
+      Decode by topic0 → extract address args → filter infra (iaInfraAddresses) → EOA check (adAddressDirectory) → emit (wiWalletInteractions).
+    Fallbacks (when no address args produced wallets):
+      Batch eth_getTransactionByHash for missing tx meta → use tx.from if EOA → emit (role tx.from).
+      Router input (optional): if tx.to is router and recipient/to present → emit.
+      Trace (rare tail): only for ScpQueue=30 pockets (budgeted).
+
+F) Confidence model (attach to wiWalletInteractions.WiConfidence)
+    100 — address arg in decoded event & EOA
+    90 — router input recipient & EOA
+    80 — tx.from & EOA
+    60 — address arg but contract/unknown
+    40 — trace-derived or ambiguous
+G) Processing order (executable rules)
+  Fast-lane (ScpQueue=10):
+    Decode via ABI → collect address args.
+    Drop infra; EOA check; emit with WiConfidence=100/60.
+    If none → queue fallback (ScpQueue=20).
+  Fallback lane (ScpQueue=20):
+    Batch eth_getTransactionByHash; if EOA tx.from → emit 80.
+    If tx.to is router, decode input; if EOA recipient → emit 90.
+    If still none → either ScpSkip=1,ScpState=4 or set ScpNeedsTrace=1,ScpQueue=30 (config).
+  Deep lane (ScpQueue=30, rare):
+    Traces for budgeted tail; emit 40 on success; else skip.
+H) Directory
+│
+├── src/                               # Source code
+│   ├── __init__.py
+│   ├── dexswapx/
+│   │   │                       
+│   │   ├── api/
+│   │   │   ├── api.py
+│   │   │   ├── capabilities.py
+│   │   │   ├── compat.py
+│   │   │   ├── facade.py
+│   │   │   ├── http.py
+│   │   │   ├── models.py
+│   │   │   ├── policies.py
+│   │   │   ├── wrappers.py
+│   │   │   └── adapters/   
+│   │   │       |── alchemy.py   
+│   │   │       |── base.py  
+│   │   │       |── dexscreener.py   
+│   │   │       |── etherscan.py    
+│   │   │       |── livecoinwatch.py   
+│   │   │       |── nownodes.py   
+│   │   │       └── sonic.py   # token Services
+│   │   │ 
+│   │   ├── core/                      # Core infrastructure
+│   │   │   ├── config_validator.py 
+|   |   |   |── integration.py
+│   │   │   ├── logging_manager.py     # LoggingManager  
+│   │   │   └── system.py              # Core system coordinator
+│   │   │  
+│   │   ├── database/                     
+│   │   │   ├── config.py             
+│   │   │   ├── exceptions.py           
+|   |   |   |── factory.py
+│   │   │   |── connection/
+|   |   |   |     |── pool.py
+|   |   |   |     └── session.py
+|   |   |   |── interfaces/
+|   |   |   |     └── database_interface.py
+|   |   |   └── mysql/
+|   |   |         |── executor.py
+|   |   |         |── manager.py
+|   |   |         └── runners/ 
+|   |   |             |── getlog_abi_runner_crud.py
+|   |   |             |── global_crud.py
+|   |   |             |── pool_runner_crud.py
+|   |   |             |── pool_runner_crud_v2.py 
+|   |   |             └─  find_wallet_crud.py
+│   │   ├── entities/
+│   │   │   ├── base.py                 # BaseEntity + common interfaces
+│   │   │   ├── enums.py                #  All enumerations
+│   │   │   ├── metrics.py           # PerformanceMetric, AlertRule, AlertHistory
+│   │   │   ├── monitoring.py           # PerformanceMetric, AlertRule, AlertHistory
+│   │   │   ├── pools.py                # Pool, PoolSyncResult
+│   │   │   ├── responses.py            # APIResponse, ProcessingResult, etc.
+│   │   │   ├── system.py               # SystemEvent, SystemConfig, ErrorLog
+│   │   │   ├── tokens.py               # Token, TokenImage, LiveCoinWatchData
+│   │   │   ├── tracking.py               # Token, TokenImage, LiveCoinWatchData
+│   │   │   ├── utils.py              # Token, TokenImage, LiveCoinWatchData
+│   │   │   └── wallet.py             # Utility functions
+│   │   │  
+│   │   └── monitoring/                # Monitoring and health
+│   │   │   ├── alerts.py 
+│   │   │   ├── health_monitor.py      # SystemHealthMonitor
+│   │   │   └── performance_metrics.py # PerformanceMetricsManager
+│   │   │
+│   │   ├── processors/                # Business logic processors
+│   │   │   ├── getlog_abi_processor.py
+│   │   │   ├── pool_processor.py      # PoolProcessor
+│   │   │   ├── processor_util.py     
+│   │   │   ├── token_processor.py     # TokenProcessor
+│   │   │   └── wallet_find_processor.py
+│   │   │ 
+│   │   │── services/   
+│   │   │   |── getlog_abi_service.py  
+│   │   │   |── pool_service.py    # Pool Services
+│   │   │   |── token_service.py   # token Services
+│   │   │   └── wallet_find_service.py
+│   │   │
+│   │   └── utils/                     # Utility functions
+│   │       ├── cli_helpers.py
+│   │       ├── entity_tracker.py      # Number/time formatting
+│   │       ├── formatters.py          # Number/time formatting
+│   │       ├── helpers.py             # Number/time formatting
+│   │       └── validators.py          # Data validation
+│   │
+│   └── runners/                       # Command-line interfaces
+│       ├── getlog_abi_runner.py            # Token/pool sync runner
+│       ├── pool_runner.py          # Combined runner (main entry)
+|       └── wallet_find_runner.py
+|
+├── sql/                          # Database related files
+│   └── DexSwapx/
+|       ├── data
+|       ├── functions
+|       ├── procedures
+|       ├── schema
+|       ├── triggers
+|       └── views
+│

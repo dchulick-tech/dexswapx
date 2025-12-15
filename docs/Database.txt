@@ -1,0 +1,354 @@
+# Database Refactoring Design Documentation
+
+## 1. Executive Summary
+
+This document outlines the comprehensive refactoring of the DexSwapX database layer, transforming from a monolithic database manager to a modular, runner-aware architecture that supports multiple database backends and provides enhanced performance, maintainability, and scalability.
+
+## 2. Architecture Overview
+
+### Current State
+- Single `manager.py` file handling all database operations
+- Limited connection pooling
+- No runner-specific optimizations
+- Tests mixed with production code
+- Basic CRUD operations without context awareness
+
+### Target State
+- Modular architecture with clear separation of concerns
+- Runner-aware database operations with context tracking
+- Interface-driven design supporting multiple backends
+- Comprehensive connection pooling and session management
+- Production-ready with tests properly separated
+
+## 3. Core Design Principles
+
+### 3.1 Modularity
+- **Interface Segregation**: Clear contracts through abstract interfaces
+- **Single Responsibility**: Each module handles one aspect of database operations
+- **Dependency Injection**: Configuration and dependencies injected rather than hardcoded
+
+### 3.2 Runner Awareness
+- **Context Tracking**: All operations tagged with runner context
+- **Isolation**: Runners can operate independently without interference
+- **Performance Optimization**: Runner-specific optimizations based on usage patterns
+
+### 3.3 Scalability
+- **Connection Pooling**: Efficient resource management
+- **Batch Operations**: Optimized bulk operations
+- **Performance Monitoring**: Built-in metrics and health checks
+
+## 4. Module Architecture
+
+```
+src/dexswapx/database/
+├── __init__.py                    # Public API exports
+├── config.py                      # Configuration management
+├── exceptions.py                  # Exception hierarchy
+├── factory.py                     # Manager factory with singleton pattern
+├── interfaces/
+│   ├── __init__.py               # Interface exports
+│   └── database_interface.py     # Abstract database contracts
+└── mysql/
+    ├── __init__.py               # MySQL module exports
+    ├── manager.py                # MySQL implementation
+    ├── crud.py                   # MySQL CRUD operations
+    └── executor.py               # MySQL query executor
+
+tests/
+├── unit/dexswapx/database/       # Unit tests (existing)
+├── connection/                   # Connection management tests
+│   ├── test_pool.py
+│   ├── test_session.py
+│   ├── test_integration.py
+│   └── test_performance.py
+└── mysql/                        # MySQL-specific tests
+    └── test_mysql_complete.py
+```
+
+## 5. Component Specifications
+
+### 5.1 Configuration Layer (`config.py`)
+**Purpose**: Centralized configuration management with validation
+
+**Key Features**:
+- Environment variable parsing
+- Connection string parsing
+- Validation and type checking
+- Multiple initialization methods
+
+**Usage**:
+```python
+# From environment
+config = DatabaseConfig.from_environment()
+
+# From connection string
+config = DatabaseConfig.from_connection_string("mysql://user:pass@host/db")
+
+# From dictionary
+config = DatabaseConfig.from_dict({"host": "localhost", ...})
+```
+
+### 5.2 Interface Layer (`interfaces/database_interface.py`)
+**Purpose**: Abstract contracts for database operations
+
+**Key Components**:
+- `DatabaseInterface`: Main database operations contract
+- `QueryResult`: Standardized query result container
+- `BatchResult`: Batch operation result container
+
+**Benefits**:
+- Enables multiple database backends
+- Ensures consistent API
+- Facilitates testing with mocks
+
+### 5.3 Factory Layer (`factory.py`)
+**Purpose**: Object creation and lifecycle management
+
+**Key Features**:
+- Singleton pattern for production use
+- Runner-specific manager creation
+- Configuration injection
+- Instance lifecycle management
+
+**Usage**:
+```python
+# Get singleton manager
+db = get_database_manager(runner_name='pool_tx_runner')
+
+# Create test instance
+db = DatabaseFactory.create_test_instance(test_config, 'test_runner')
+```
+
+### 5.4 MySQL Implementation Layer
+
+#### 5.4.1 MySQL Manager (`mysql/manager.py`)
+**Purpose**: Complete MySQL implementation of DatabaseInterface
+
+**Key Features**:
+- Connection management
+- Query execution
+- Session context support
+- Health monitoring
+- Performance metrics
+
+#### 5.4.2 CRUD Operations (`mysql/crud.py`)
+**Purpose**: Specialized CRUD operations with runner context
+
+**Key Features**:
+- Automatic runner context tracking
+- Table security validation
+- Batch operations
+- Runner-filtered queries
+
+**Runner Context Integration**:
+```python
+# Automatic runner tagging
+db.insert_row('Transactions', data)  # Adds CreatedByRunner automatically
+
+# Runner-filtered queries
+my_data = db.select_rows('Transactions', filter_by_runner=True)
+
+# Safe deletions (only runner's data)
+db.delete_rows('Transactions', where, limit_to_runner=True)
+```
+
+#### 5.4.3 Query Executor (`mysql/executor.py`)
+**Purpose**: Optimized query execution with runner-specific profiles
+
+**Runner Optimizations**:
+- `pool_tx_runner`: Small batches, fast queries, more retries
+- `wallet_finder`: Large batches, longer timeouts, cache disabled
+- `price_updater`: Medium batches, prepared statements
+- `default`: Standard configuration
+
+## 6. Runner Context System
+
+### 6.1 Context Tracking
+Every database operation automatically tracks:
+- `@PplRunnerName`: Name of the runner
+- `@PplRunId`: Specific run identifier
+- `@PplSessionId`: Session identifier
+- `CreatedByRunner`: Database field tracking creator
+- `LastModifiedByRunner`: Database field tracking modifier
+
+### 6.2 Runner Isolation
+- Runners can filter operations to only their data
+- Safe deletion prevents accidental data loss
+- Performance optimizations based on runner patterns
+
+### 6.3 Performance Profiles
+```python
+RUNNER_OPTIMIZATIONS = {
+    'pool_tx_runner': QueryOptimization(
+        batch_size=500,
+        query_timeout=10.0,
+        retry_count=5,
+        use_prepared_statements=True
+    ),
+    'wallet_finder': QueryOptimization(
+        batch_size=2000,
+        query_timeout=60.0,
+        enable_query_cache=False
+    )
+}
+```
+
+## 7. Migration Strategy
+
+### 7.1 Phase 1: Core Infrastructure
+1. Create module structure
+2. Implement interfaces and configuration
+3. Develop MySQL manager
+4. Create factory pattern
+
+### 7.2 Phase 2: Enhanced Features
+1. Implement CRUD operations with runner context
+2. Add query executor with optimizations
+3. Develop connection pooling
+4. Add session management
+
+### 7.3 Phase 3: Integration
+1. Migrate existing runners one by one
+2. Update import statements
+3. Add runner context to database tables
+4. Performance testing and optimization
+
+## 8. API Compatibility
+
+### 8.1 Backward Compatibility
+Existing code continues to work:
+```python
+# Old way (still works)
+from dexswapx.core.manager import get_database_manager
+db = get_database_manager()
+result = db.execute_query("SELECT * FROM table")
+
+# New way (enhanced)
+db = get_database_manager(runner_name='pool_tx_runner')
+result = db.select_rows('table', filter_by_runner=True)
+```
+
+### 8.2 Enhanced API
+New functionality available:
+```python
+# Runner-aware operations
+db.insert_row('Transactions', data)  # Auto-tagged with runner
+db.upsert_row('Tokens', data, update_keys=['symbol'])
+batch_result = db.execute_many(sql, params_list)
+
+# Health and monitoring
+health = db.get_health_status()
+metrics = db.get_metrics()
+```
+
+## 9. Security Considerations
+
+### 9.1 Table Security
+- Whitelist of allowed tables for CRUD operations
+- Column name validation to prevent SQL injection
+- Runner isolation to prevent cross-contamination
+
+### 9.2 Connection Security
+- Encrypted connections
+- Credential management through configuration
+- Connection timeout management
+
+### 9.3 Data Isolation
+- Runner-specific data filtering
+- Safe deletion with runner limits
+- Session context tracking
+
+## 10. Performance Characteristics
+
+### 10.1 Connection Management
+- Connection pooling reduces overhead
+- Runner-specific pool sizing
+- Automatic connection health checks
+
+### 10.2 Query Optimization
+- Runner-specific batch sizes
+- Prepared statement caching
+- Query timeout management
+- Retry logic with exponential backoff
+
+### 10.3 Monitoring
+- Per-runner performance metrics
+- Query execution timing
+- Error rate tracking
+- Health status monitoring
+
+## 11. Testing Strategy
+
+### 11.1 Test Organization
+- Unit tests: Core functionality
+- Integration tests: Component interaction
+- Performance tests: Load and stress testing
+- Production tests: Health checks only
+
+### 11.2 Test Separation
+- All test files moved out of production code
+- Tests organized by functionality
+- Mock objects for isolated testing
+- Performance benchmarking
+
+## 12. Deployment Considerations
+
+### 12.1 Migration Path
+1. Deploy new database module alongside existing
+2. Gradually migrate runners to new API
+3. Monitor performance and health
+4. Remove old implementation when safe
+
+### 12.2 Rollback Plan
+- Keep old manager as fallback
+- Configuration switches for easy rollback
+- Comprehensive monitoring during migration
+
+### 12.3 Production Readiness
+- Health checks and monitoring
+- Performance baselines established
+- Error handling and recovery
+- Resource cleanup and connection management
+
+## 13. Success Metrics
+
+### 13.1 Performance
+- Reduced query execution times
+- Improved connection utilization
+- Better concurrent handling
+- Lower memory usage
+
+### 13.2 Maintainability
+- Modular code structure
+- Clear separation of concerns
+- Comprehensive test coverage
+- Documentation and examples
+
+### 13.3 Reliability
+- Reduced database errors
+- Better error recovery
+- Consistent performance
+- Proper resource management
+
+## 14. Future Enhancements
+
+### 14.1 Additional Backends
+- PostgreSQL support
+- SQLite for testing
+- In-memory databases
+
+### 14.2 Advanced Features
+- Connection load balancing
+- Read/write splitting
+- Automatic failover
+- Query result caching
+
+### 14.3 Monitoring Integration
+- Prometheus metrics
+- Grafana dashboards
+- Alert management
+- Performance analytics
+
+---
+
+*This design document serves as the blueprint for the database refactoring project, ensuring all stakeholders understand the scope, benefits, and implementation approach.*

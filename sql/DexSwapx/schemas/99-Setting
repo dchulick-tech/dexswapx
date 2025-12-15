@@ -1,0 +1,23 @@
+-- ============================================================================
+-- DEXSCREENER DATABASE MAIN SCHEMA v1.6.0
+-- ============================================================================
+-- Main database creation and initialization
+-- Author: Enhanced DexScreener Team with Live Coin Watch Integration
+-- Date: 2025-07-16
+-- ============================================================================
+
+USE DexSwapx;
+
+-- Set session variables for optimal performance
+
+SET GLOBAL innodb_buffer_pool_size = 4294967296;  -- 4GB
+SET GLOBAL innodb_redo_log_capacity = 1073741824; -- 1GB
+SET GLOBAL innodb_flush_log_at_trx_commit = 2;
+SET GLOBAL innodb_parallel_read_threads = 4;
+SET GLOBAL innodb_adaptive_hash_index = ON;
+SET GLOBAL innodb_thread_concurrency = 0;
+SET GLOBAL innodb_old_blocks_time = 1000;
+SET GLOBAL innodb_stats_persistent = ON;
+SET GLOBAL innodb_stats_auto_recalc = ON;
+SET GLOBAL max_connections = 1000;
+

@@ -1,0 +1,37 @@
+# Development Dependencies
+# Install with: pip install -r requirements-dev.txt
+
+# Include base requirements
+-r requirements.txt
+
+# Additional testing tools
+pytest-xdist>=3.5.0  # Parallel test execution
+pytest-benchmark>=4.0.0  # Performance benchmarks
+pytest-timeout>=2.2.0  # Test timeouts
+hypothesis>=6.92.1  # Property-based testing
+
+# Code quality tools
+autopep8>=2.0.4
+pycodestyle>=2.11.1
+pydocstyle>=6.3.0
+bandit>=1.7.5  # Security linting
+
+# Development utilities
+ipython>=8.18.1  # Enhanced Python shell
+ipdb>=0.13.13  # Debugger
+watchdog>=3.0.0  # File system monitoring
+python-language-server>=0.36.2
+
+# Documentation
+sphinx>=7.2.6
+sphinx-rtd-theme>=2.0.0
+sphinx-autodoc-typehints>=1.25.2
+
+# Profiling
+py-spy>=0.3.14
+memory-profiler>=0.61.0
+line-profiler>=4.1.1
+
+# Database tools
+alembic>=1.13.0  # Database migrations
+sqlalchemy-utils>=0.41.1

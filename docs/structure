@@ -1,0 +1,548 @@
+Detail orient, same functionality,refactor, streamline, optimize however, keep the same functionality is a MUST, reduction from two database (TokensPools and SonicWallets) to DexSwapx.  The are three individual steps 1) 1_get_pairs.py 2) sonic_wallet.py and 3) optimized_wallet_runner.py.  Class: 1) move all database queries (insert, update, and deleted) to a single class including stored procedures that perform these functions, 2) move all token processing to a single class, 3) move all pool processes (dexscreener) to a single class, 4) move all configuration to a single class which read .env file (env.txt) for database access and accessing the SystemConfig table to access remaining configuration, 5) more api access to single class (dexscreener and livecoinwatch.  Use all table in the DexSwapx.sql.  6) add all other classes that support the three processes.  Additional functionality: 1) Add performance metrics (ProcessingStatistics and ProcessingPerformanceLog, 2) Alarms, 3) Logging (errors, warnings, info, debug, etc. into the database)  4) Statistics, 5) any other features that will be needed in the Dex Blockchain platform.  There are a few changes to the DDL (TokensPools and SonicWallets):  TransactionsLogs rename to PairTransactionsLogs and field name prefix changes from Tl to Ptl
+
+
+Additional functionality: 1) Add performance metrics (ProcessingStatistics and ProcessingPerformanceLog, 2) Alarms, 3) Logging (errors, warnings, info, debug, etc. into the database)  4) Statistics, 5) any other features that will be needed in the Dex Blockchain platform.  There are a few changes to the DDL (TokensPools and SonicWallets):  TransactionsLogs rename to PairTransactionsLogs and field name prefix changes from Tl to Ptl
+
+
+# DexSwapx Refactored System - Directory Structure
+
+## 📁 Recommended Production Directory Structure
+
+|
+dexswapx/
+├── README.md                           # Main project documentation
+├── requirements.txt                    # Python dependencies
+├── setup.py                           # Package installation script
+├── .env.example                       # Example environment configuration
+├── .gitignore                         # Git ignore rules
+├── CHANGELOG.md                       # Version history
+├── LICENSE                            # License file
+│
+├── src/                               # Source code
+│   ├── __init__.py
+│   ├── dexswapx/
+│   │   │                       
+│   │   ├── api/
+│   │   │   ├── api.py
+│   │   │   ├── capabilities.py
+│   │   │   ├── compat.py
+│   │   │   ├── facade.py
+│   │   │   ├── http.py
+│   │   │   ├── models.py
+│   │   │   ├── policies.py
+│   │   │   ├── wrappers.py
+│   │   │   └── adapters/   
+│   │   │       |── alchemy.py   
+│   │   │       |── base.py  
+│   │   │       |── dexscreener.py   
+│   │   │       |── etherscan.py    
+│   │   │       |── livecoinwatch.py   
+│   │   │       |── nownodes.py   
+│   │   │       └── sonic.py   # token Services
+│   │   │ 
+│   │   ├── core/                      # Core infrastructure
+│   │   │   ├── config_validator.py 
+|   |   |   |── integration.py
+│   │   │   ├── logging_manager.py     # LoggingManager  
+│   │   │   └── system.py              # Core system coordinator
+│   │   │  
+│   │   ├── database/                     
+│   │   │   ├── config.py             
+│   │   │   ├── exceptions.py           
+|   |   |   |── factory.py
+│   │   │   |── connection/
+|   |   |   |     |── pool.py
+|   |   |   |     └── session.py
+|   |   |   |── interfaces/
+|   |   |   |     └── database_interface.py
+|   |   |   └── mysql/
+|   |   |         |── executor.py
+|   |   |         |── manager.py
+|   |   |         └── runners/ 
+|   |   |             |── getlog_abi_runner_crud.py
+|   |   |             |── global_crud.py
+|   |   |             |── pool_runner_crud.py
+|   |   |             |── pool_runner_crud_v2.py 
+|   |   |             └─  find_wallet_crud.py
+│   │   ├── entities/
+│   │   │   ├── base.py                 # BaseEntity + common interfaces
+│   │   │   ├── enums.py                #  All enumerations
+│   │   │   ├── metrics.py           # PerformanceMetric, AlertRule, AlertHistory
+│   │   │   ├── monitoring.py           # PerformanceMetric, AlertRule, AlertHistory
+│   │   │   ├── pools.py                # Pool, PoolSyncResult
+│   │   │   ├── responses.py            # APIResponse, ProcessingResult, etc.
+│   │   │   ├── system.py               # SystemEvent, SystemConfig, ErrorLog
+│   │   │   ├── tokens.py               # Token, TokenImage, LiveCoinWatchData
+│   │   │   ├── tracking.py               # Token, TokenImage, LiveCoinWatchData
+│   │   │   ├── utils.py              # Token, TokenImage, LiveCoinWatchData
+│   │   │   └── wallet.py             # Utility functions
+│   │   │  
+│   │   └── monitoring/                # Monitoring and health
+│   │   │   ├── alerts.py 
+│   │   │   ├── health_monitor.py      # SystemHealthMonitor
+│   │   │   └── performance_metrics.py # PerformanceMetricsManager
+│   │   │
+│   │   ├── processors/                # Business logic processors
+│   │   │   ├── getlog_abi_processor.py
+│   │   │   ├── pool_processor.py      # PoolProcessor
+│   │   │   ├── processor_util.py     
+│   │   │   ├── token_processor.py     # TokenProcessor
+│   │   │   └── wallet_find_processor.py
+│   │   │ 
+│   │   │── services/   
+│   │   │   |── getlog_abi_service.py  
+│   │   │   |── pool_service.py    # Pool Services
+│   │   │   |── token_service.py   # token Services
+│   │   │   └── wallet_find_service.py
+│   │   │
+│   │   └── utils/                     # Utility functions
+│   │       ├── cli_helpers.py
+│   │       ├── entity_tracker.py      # Number/time formatting
+│   │       ├── formatters.py          # Number/time formatting
+│   │       ├── helpers.py             # Number/time formatting
+│   │       └── validators.py          # Data validation
+│   │
+│   └── runners/                       # Command-line interfaces
+│       ├── getlog_abi_runner.py            # Token/pool sync runner
+│       ├── pool_runner.py          # Combined runner (main entry)
+|       └── wallet_find_runner.py
+|
+├── sql/                          # Database related files
+│   └── DexSwapx/
+|       ├── data
+|       ├── functions
+|       ├── procedures
+|       ├── schema
+|       ├── triggers
+|       └── views
+│
+├── tests/                           # Test suite
+│   ├── api/ 
+|   |   └── fixtures/
+|   |       └── payloads/
+|   |           ├── alchemy/
+|   |           ├── dexscreener/
+|   |           ├── etherscan/
+|   |           ├── livecoinwatch/
+|   |           ├── nownodes/
+|   |           └── sonic/
+│   ├── connection/ 
+│   ├── database/
+│   ├── e2e/
+│   ├── fixtures/
+│   |   ├── api/
+│   |   ├── dexscreener/ 
+│   |   ├── dto/
+│   |   └──  livecoinwatch/
+│   ├── integration/
+│   |   ├── dexscreener/ 
+│   |   |   └──  api/  
+│   |   ├── fixtures/
+│   |   └──  runners/
+│   ├── _legacy_disabled/
+│   ├── mysql/
+│   ├── performance/
+│   ├── processor/
+│   ├── runners/
+│   |   ├── getlog_abi/ 
+│   |   └──pool/ 
+│   ├── service/
+│   ├── src/
+|   |   ├── dexscreener/ 
+|   │   |   ├── api/
+|   │   |   |   └── adapters/
+|   │   |   └── core/
+|   │   |       └──services/
+|   |   └── runners/ 
+│   └── unit/
+│       ├── dexscreener/ 
+│       |   |──  api/  
+|       |   |    |── adapters/
+|       |   |    └── fixtures/
+|       |   |        └── payloads/
+|       |   |            ├── alchemy/
+|       |   |            ├── dexscreener/
+|       |   |            ├── etherscan/
+|       |   |            ├── livecoinwatch/
+|       |   |            ├── nownodes/
+|       |   |            └── sonic/
+|       |   ├── core/ 
+|       |   ├── database/ 
+|       |   |    |── connection/
+|       |   |    |── core/
+|       |   |    |── manager/
+|       |   |    |── mysql/
+|       |   |    └── runners/
+|       |   ├── monitoring/ 
+|       |   ├── processors/ 
+|       |   └── services/ 
+|       └── runners/ 
+|
+├── scripts/                        # Utility and deployment scripts
+│   ├── install.sh                  # Installation script
+│   ├── setup_environment.py       # Environment setup
+│   ├── health_check.py            # System health checker
+│   ├── performance_report.py      # Performance reporting
+│   ├── data_export.py             # Data export utilities
+│   └── maintenance/               # Maintenance scripts
+│       ├── cleanup_logs.py
+│       ├── optimize_database.py
+│       └── backup_system.py
+│
+├── docs/                          # Documentation
+│   ├── README.md                  # Project overview
+│   ├── installation.md           # Installation guide
+│   ├── configuration.md          # Configuration guide
+│   ├── api_reference.md          # API documentation
+│   ├── troubleshooting.md        # Troubleshooting guide
+│   ├── migration_guide.md        # Migration from old system
+│   └── architecture/             # Architecture documentation
+│       ├── system_design.md
+│       ├── database_schema.md
+│       └── class_diagrams.md
+│
+├── deployment/                    # Deployment configurations
+│   ├── docker/                   # Docker configuration
+│   │   ├── Dockerfile
+│   │   ├── docker-compose.yml
+│   │   └── docker-compose.prod.yml
+│   ├── systemd/                  # Systemd service files
+│   │   ├── dexswapx-sync.service
+│   │   ├── dexswapx-sonic.service
+│   │   └── dexswapx-wallet.service
+│   ├── nginx/                    # Nginx configuration (if needed)
+│   │   └── dexswapx.conf
+│   └── ansible/                  # Ansible playbooks (if used)
+│       ├── playbook.yml
+│       └── inventory/
+│
+├── config/                            # Configuration files
+│   ├── .env                          # Environment variables (not in git)
+│   ├── tokens.json                   # Default token configuration
+│   ├── processing.json               # Processing configuration
+│   └── environments/                 # Environment-specific configs
+│       ├── development.env
+│       ├── staging.env
+│       └── production.env
+││
+├── logs/                         # Log files (created at runtime)
+│   ├── .gitkeep                 # Keep directory in git
+│   └── README.md                # Log file documentation
+│
+├── data/                         # Data files (created at runtime)
+│   ├── exports/                 # Data exports
+│   ├── imports/                 # Data imports
+│   └── cache/                   # Temporary cache files
+│
+└── monitoring/                   # Monitoring and alerting
+    ├── grafana/                 # Grafana dashboards
+    │   └── dashboards.json
+    ├── prometheus/              # Prometheus configuration
+    │   └── rules.yml
+    └── alerts/                  # Alert configurations
+        └── alert_rules.yml
+```
+
+## 📄 Key Files Breakdown
+
+### Core System Files
+```python
+# src/dexswapx/core/system.py - Main coordinator
+from dexswapx.core.config import Configurationhe	moManager
+from dexswapx.core.logging import LoggingManager
+from dexswapx.core.database import DatabaseManager
+from dexswapx.core.api import APIManager
+from dexswapx.processors import TokenProcessor, PoolProcessor, WalletProcessor
+
+class DexSwapxCore:
+    """Main system coordinator"""
+    # Implementation here
+
+# src/runners/unified_runner.py - Main entry point
+if __name__ == "__main__":
+    from dexswapx.applications import GetPairsApplication, SonicWalletApplication
+    # Main runner implementation
+```
+
+### Individual Module Structure
+```python
+# src/dexswapx/core/config.py
+class ConfigurationManager:
+    """Centralized configuration management"""
+    
+# src/dexswapx/processors/token_processor.py  
+class TokenProcessor:
+    """All token processing operations"""
+
+# src/dexswapx/applications/get_pairs_app.py
+class GetPairsApplication:
+    """Get pairs application logic"""
+```
+
+## 🔧 Setup Instructions
+
+### 1. Create Directory Structure
+```bash
+# Create the main project structure
+mkdir -p dexswapx/{src/dexswapx/{core,processors,applications,utils,monitoring},src/runners}
+mkdir -p dexswapx/{config/environments,database/{schema,stored_procedures,scripts}}
+mkdir -p dexswapx/{tests/{unit,integration,fixtures},scripts/maintenance}
+mkdir -p dexswapx/{docs/architecture,deployment/{docker,systemd,nginx,ansible}}
+mkdir -p dexswapx/{logs,data/{exports,imports,cache},monitoring/{grafana,prometheus,alerts}}
+
+# Create __init__.py files
+find dexswapx/src -type d -exec touch {}/__init__.py \;
+```
+
+### 2. Split Core File
+```python
+# Move classes from dexswapx_core.py to appropriate files:
+
+# ConfigurationManager → src/dexswapx/core/config.py
+# LoggingManager → src/dexswapx/core/logging.py  
+# DatabaseManager → src/dexswapx/core/database.py
+# APIManager → src/dexswapx/core/api.py
+# TokenProcessor → src/dexswapx/processors/token_processor.py
+# PoolProcessor → src/dexswapx/processors/pool_processor.py
+# WalletProcessor → src/dexswapx/processors/wallet_processor.py
+# Applications → src/dexswapx/applications/
+```
+
+### 3. Main Entry Points
+```python
+# src/runners/unified_runner.py - Primary entry point
+#!/usr/bin/env python3
+"""Unified runner for all DexSwapx applications"""
+
+# Individual runners (for backward compatibility)
+# src/runners/get_pairs_runner.py
+# src/runners/sonic_wallet_runner.py  
+# src/runners/optimized_wallet_runner.py
+```
+
+## 🚀 Benefits of This Structure
+
+### **Maintainability**
+- **Clear separation**: Each class in its own file
+- **Logical grouping**: Related functionality together
+- **Easy navigation**: Find any component quickly
+- **Modular design**: Easy to modify individual components
+
+### **Scalability**
+- **Add new processors**: Just create new file in processors/
+- **Add new applications**: Create new file in applications/
+- **Environment configs**: Separate config per environment
+- **Database migrations**: Organized migration system
+
+### **Testing**
+- **Unit tests**: Test individual classes in isolation
+- **Integration tests**: Test component interactions
+- **Fixtures**: Reusable test data
+- **Easy mocking**: Import specific classes for testing
+
+### **Deployment**
+- **Docker ready**: Dockerfile and compose files included
+- **Systemd services**: Production service configurations
+- **Environment separation**: Different configs per environment
+- **Monitoring ready**: Built-in monitoring configurations
+
+### **Development**
+- **IDE friendly**: Easy code navigation and autocomplete
+- **Import clarity**: Clear import paths
+- **Documentation**: Organized docs by topic
+- **Scripts**: Utility scripts for common tasks
+
+## 📋 Migration Steps
+
+### 1. Create Structure
+```bash
+# Use the directory creation commands above
+```
+
+### 2. Split Current Files
+```python
+# Take your current dexswapx_core.py and split into:
+# - 7 separate class files in appropriate directories
+# - Keep imports organized and clean
+```
+
+### 3. Update Imports
+```python
+# Old import
+from dexswapx_core import DexSwapxCore
+
+# New import
+from dexswapx.core.system import DexSwapxCore
+from dexswapx.applications.get_pairs_app import GetPairsApplication
+```
+
+### 4. Add Setup Files
+```python
+# setup.py for package installation
+# requirements.txt for dependencies
+# Configuration files in config/
+```
+
+## 🎯 Command Line Usage
+
+With this structure, your commands become:
+
+```bash
+# From project root
+python -m src.runners.unified_runner get_pairs --verbose
+python -m src.runners.unified_runner sonic_wallet --start-block 1000000
+python -m src.runners.unified_runner optimized_wallet --monitor
+
+# Or with proper setup.py installation
+dexswapx get_pairs --verbose
+dexswapx sonic_wallet --start-block 1000000  
+dexswapx optimized_wallet --monitor
+
+# Individual runners (backward compatibility)
+python src/runners/get_pairs_runner.py --verbose
+python src/runners/sonic_wallet_runner.py --start-block 1000000
+python src/runners/optimized_wallet_runner.py --monitor
+```
+
+This structure provides a professional, maintainable, and scalable foundation for your refactored DexSwapx system while preserving all functionality and making future development much easier.
+
+
+
+
+LOG_LEVEL=INFO
+LOG_FORMAT=detailed
+LOG_FILE=logs/dexswapx.log
+LOG_COLORS=true
+LOG_ASYNC=false
+LOG_ROTATE=true
+LOG_MAX_FILE_SIZE=10485760  # 10MB
+LOG_BACKUP_COUNT=5
+LOG_ASYNC=true
+LOG_BUFFER_SIZE=1000
+
+rpc_url
+Error logs need to be inserted into database3
+
+# Pool settings
+CONNECTION_TIMEOUT=30
+
+# SSL settings
+DB_USE_SSL=false
+DB_SSL_CERT=/path/to/cert.pem
+
+DEXSCREENER_ENDPOINTS = {
+    'token_pairs': '/token-pairs/v1/{chain_id}/{token_address}',
+    'search': '/latest/dex/search/?q={query}',
+
+The database has been reset, 66 tokens with no pools. The attached is the status regarding the last run with DEBUG set to DEBUG. Database rows: Tokens = 66 rows, TokenPriceHistory = 0 rows, TokenImages = 0 rows, TokenSocialLinks = 0 rows, Pools = 66 rows, PoolLinks = 0, PoolImages = 0, and LiveCoinWatchData = 0 rows. The pools are no being add, and LiveCoinWatch has at least 5 tokens that return data. Please review the code, updating the existing classes, and functions to repair the issues. Please provide the class, function and line number for the change make to the code. The database will be reset each run until the figure are correct and the rows are in the database. I have added get_pairs_runner.py and api.py to the Project Knowledge, and the output from this version in DEBUG mode. UDATE THE EXISTING  get_pairs_runner.py in the Project Knowledge to correct the issue. -- ONLY Update to existing classes and functions.
+
+
+The current runner is working, can you walk through the first six changes and how I implement them and test each on after the implementation.  Very detailed processes so, not to brake the working code.  Remember the core functionally must remain unchanged. 
+
+Class and File Name Standardization Changes
+
+File Renames
+OLD → NEW
+
+get_pairs_app.py → get_pools_app.py
+get_pairs_runner.py → pools_runner.py
+get_pairs_txLog_runner.py → pool_transaction_runner.py
+optimized_wallet_runner.py → wallet_runner.py
+pairs_metrics.py → pool_metrics.py
+pairs_summary.py → pool_summary.py
+cli_halpers.py → cli_helpers.py
+
+Class Renames
+OLD → NEW
+
+GetPairsApplication → GetPoolsApplication
+GetPairsRunner → PoolsRunner
+GetPairsTxLogRunner → PoolTransactionRunner
+OptimizedWalletRunner → WalletRunner
+PairsMetrics → PoolMetrics
+PairsSummary → PoolSummary
+PairsMetricsManager → PoolMetricsManager
+
+Method Renames
+OLD → NEW
+
+_dexscreener_pairs() → _dexscreener_pools()
+fetch_pairs_data() → fetch_pools_data()
+process_pair() → process_pool()
+get_active_pairs() → get_active_pools()
+update_pair_metrics() → update_pool_metrics()
+analyze_pairs() → analyze_pools()
+
+Variable Renames
+OLD → NEW
+
+total_pairs → total_pools
+pairs_count → pools_count
+active_pairs → active_pools
+pair_data → pool_data
+pairs_list → pools_list
+pair_info → pool_info
+pairs_found → pools_found
+pair_address → pool_address
+
+Configuration Keys
+OLD → NEW
+
+pairs_limit → pools_limit
+pairs_timeout → pools_timeout
+max_pairs_concurrency → max_pools_concurrency
+pairs_batch_size → pools_batch_size
+enable_pairs_caching → enable_pools_caching
+
+Database Schema Changes (If Applicable)
+OLD → NEW
+
+Table: Pairs → Pools
+Table: PairMetrics → PoolMetrics
+Table: PairTransactions → PoolTransactions
+
+Column: PairId → PoolId
+Column: PairAddress → PoolAddress
+Column: PairVolume → PoolVolume
+Column: PairLiquidity → PoolLiquidity
+
+Files Unchanged (Already Standardized)
+✅ KEEP AS-IS
+
+api.py
+config.py
+database.py
+pool_service.py
+token_service.py
+pool_processor.py
+token_processor.py
+wallet_processor.py
+pool_reporting.py
+health_monitor.py
+performance_metrics.py
+Implementation Notes
+
+API Compatibility: External APIs (Dexscreener) still use "pairs" terminology - maintain translation layer
+Migration Strategy: Update imports and references throughout codebase
+Testing: Update all test files with new class/method names
+Documentation: Update README, API docs, and inline comments
+RetryClaude can make mistakes. Please double-check responses.Research Sonnet 4Chat controls Sonnet 4Smart, efficient 
+
+
+
+├── src/                               # Source code
+│   ├── __init__.py
+│   ├── dexswapx/                      # Main package
+│   │   ├── __init__.py
+|   |   |  
+│   │   ├── entities/
+│   │   │   ├── __init__.py             # Expose main entities
+│   │   │   ├── base.py                 # BaseEntity + common interfaces
+│   │   │   ├── enums.py                #  All enumerations
+│   │   │   ├── monitoring.py           # PerformanceMetric, AlertRule, AlertHistory
+│   │   │   ├── pools.py                # Pool, PoolSyncResult
+│   │   │   ├── responses.py            # APIResponse, ProcessingResult, etc.
+│   │   │   ├── system.py               # SystemEvent, SystemConfig, ErrorLog
+│   │   │   ├── tokens.py               # Token, TokenImage, LiveCoinWatchData
+│   │   │   └── utils.py                # Utility functions
+│   │   │  

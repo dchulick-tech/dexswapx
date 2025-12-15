@@ -1,0 +1,188 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: dexswapx-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${DB_NAME:-DexSwapx}
+      MYSQL_USER: ${DB_USER:-dexswapx}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-dexswapx}
+    ports:
+      - "${DB_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./sql/DexSwapx:/docker-entrypoint-initdb.d:ro
+    networks:
+      - dexswapx-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis (Optional - for caching and task queue)
+  redis:
+    image: redis:7-alpine
+    container_name: dexswapx-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - dexswapx-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    command: redis-server --appendonly yes
+
+  # Pool Runner
+  pool_runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dexswapx-pool-runner
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # Database
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-dexswapx}
+      DB_PASSWORD: ${DB_PASSWORD:-dexswapx}
+      DB_NAME: ${DB_NAME:-DexSwapx}
+      
+      # API Keys
+      DEXSCREENER_API_KEY: ${DEXSCREENER_API_KEY}
+      ALCHEMY_API_KEY: ${ALCHEMY_API_KEY}
+      NOWNODES_API_KEY: ${NOWNODES_API_KEY}
+      LIVECOINWATCH_API_KEY: ${LIVECOINWATCH_API_KEY}
+      ETHERSCAN_API_KEY: ${ETHERSCAN_API_KEY}
+      
+      # Configuration
+      GB_CHAIN_ID: ${GB_CHAIN_ID:-sonic}
+      GB_CHAIN_DEXID: ${GB_CHAIN_DEXID:-swapx}
+      GB_CHAIN_NUMBER: ${GB_CHAIN_NUMBER:-146}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DRY_RUN: ${DRY_RUN:-false}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+    volumes:
+      - ./logs:/app/logs
+      - ./src:/app/src:ro
+    networks:
+      - dexswapx-network
+    command: python -m src.runners.pool_runner --log-level INFO
+
+  # Find Wallet Runner
+  find_wallet_runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dexswapx-find-wallet
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-dexswapx}
+      DB_PASSWORD: ${DB_PASSWORD:-dexswapx}
+      DB_NAME: ${DB_NAME:-DexSwapx}
+      ALCHEMY_API_KEY: ${ALCHEMY_API_KEY}
+      NOWNODES_API_KEY: ${NOWNODES_API_KEY}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+    volumes:
+      - ./logs:/app/logs
+      - ./src:/app/src:ro
+    networks:
+      - dexswapx-network
+    command: python -m src.runners.find_wallet_runner --log-level INFO
+
+  # Harvest Wallet Runner
+  harvest_wallet_runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dexswapx-harvest-wallet
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USER: ${DB_USER:-dexswapx}
+      DB_PASSWORD: ${DB_PASSWORD:-dexswapx}
+      DB_NAME: ${DB_NAME:-DexSwapx}
+      ALCHEMY_API_KEY: ${ALCHEMY_API_KEY}
+      NOWNODES_API_KEY: ${NOWNODES_API_KEY}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+    volumes:
+      - ./logs:/app/logs
+      - ./src:/app/src:ro
+    networks:
+      - dexswapx-network
+    command: python -m src.runners.harvest_wallet_runner --log-level INFO
+
+  # Metrics Exporter (Optional - Prometheus)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: dexswapx-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - dexswapx-network
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    profiles:
+      - monitoring
+
+  # Grafana (Optional - Visualization)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: dexswapx-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+    networks:
+      - dexswapx-network
+    depends_on:
+      - prometheus
+    profiles:
+      - monitoring
+
+networks:
+  dexswapx-network:
+    driver: bridge
+
+volumes:
+  mysql_data:
+    driver: local
+  redis_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local

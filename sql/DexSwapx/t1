@@ -1,0 +1,85 @@
+CREATE DATABASE DexSwapx
+CREATE TABLE Tokens (
+CREATE TABLE Pools (
+CREATE TABLE TokenSocialLinks (
+CREATE TABLE TokenImages (
+CREATE TABLE LiveCoinWatchData (
+CREATE TABLE WalletProcessingState (
+CREATE TABLE PairTransactionsLogs (
+CREATE TABLE TokenPriceHistory (
+CREATE TABLE UserPositions (
+CREATE TABLE DailyPoolStats (
+CREATE TABLE SystemEvents (
+CREATE TABLE DataSources (
+CREATE TABLE AlertRules (
+CREATE TABLE AlertHistory (
+CREATE TABLE ApiRateLimits (
+CREATE TABLE ChainConfig (
+CREATE TABLE ErrorLog (
+CREATE TABLE PerformanceMetrics (
+CREATE TABLE PlatformMetrics (
+CREATE TABLE SystemConfig (
+CREATE TABLE ProcessingPerformanceLog (
+CREATE TABLE IF NOT EXISTS ProcessingStatistics (
+CREATE FUNCTION fn_clean_address(raw_address VARCHAR(255)) RETURNS VARCHAR(42)
+CREATE FUNCTION fn_ValidateProcessingRate(rate DECIMAL(15,4))
+CREATE FUNCTION fn_validate_address(input_address VARCHAR(255))
+CREATE FUNCTION fn_format_number(num DECIMAL(20,2)) RETURNS VARCHAR(20)
+CREATE FUNCTION fn_format_social_links(links_json JSON) RETURNS TEXT
+CREATE FUNCTION fn_get_lcw_price_delta(
+CREATE FUNCTION fn_get_config(config_key VARCHAR(100)) RETURNS TEXT
+CREATE FUNCTION fn_get_config_bool(config_key VARCHAR(100)) RETURNS BOOLEAN
+CREATE FUNCTION fn_get_config_number(config_key VARCHAR(100)) RETURNS DECIMAL(20,8)
+CREATE FUNCTION fn_calculate_cache_hit_rate(
+CREATE FUNCTION fn_calculate_price_impact(
+CREATE FUNCTION fn_get_token_price_change(
+CREATE TRIGGER tr_pools_error_detection
+CREATE TRIGGER tr_pools_update_token_metrics
+CREATE TRIGGER tr_pools_log_events
+CREATE TRIGGER tr_pools_insert_safety
+CREATE TRIGGER tr_pools_update_safety
+CREATE TRIGGER tr_tokens_insert_safety
+CREATE TRIGGER tr_tokens_update_safety
+CREATE TRIGGER tr_update_wallet_priority
+CREATE TRIGGER tr_log_processing_performance
+CREATE PROCEDURE sp_update_token_images_dexscreener(
+CREATE PROCEDURE sp_update_token_social_links_enhanced(
+CREATE PROCEDURE sp_get_token_with_media(
+CREATE PROCEDURE sp_verify_social_links_batch(
+    CREATE TEMPORARY TABLE temp_verification_results (
+CREATE PROCEDURE sp_verify_images_batch(
+    CREATE TEMPORARY TABLE temp_image_verification_results (
+CREATE PROCEDURE sp_get_token_media_analytics()
+CREATE PROCEDURE sp_system_health_check()
+CREATE PROCEDURE sp_enhanced_cleanup(
+CREATE PROCEDURE sp_error_analysis(
+CREATE PROCEDURE sp_validate_referential_integrity()
+CREATE PROCEDURE sp_clean_orphaned_records(
+CREATE PROCEDURE sp_update_token_social_links(
+CREATE PROCEDURE sp_update_token_images(
+CREATE PROCEDURE sp_sync_token_with_lcw(
+CREATE PROCEDURE sp_batch_sync_tokens_lcw(
+CREATE PROCEDURE sp_generate_daily_platform_metrics(
+CREATE PROCEDURE sp_ResetProcessingState()
+CREATE PROCEDURE sp_InsertNewPoolWallets()
+CREATE PROCEDURE sp_GetProcessingStats()
+CREATE PROCEDURE sp_GetWalletPerformance(IN wallet_address VARCHAR(42))
+CREATE PROCEDURE sp_GetTopPerformingWallets(IN limit_count INT)
+CREATE PROCEDURE sp_CleanupOldPerformanceLogs(IN days_to_keep INT)
+CREATE PROCEDURE sp_UpdateProcessingStatisticsSafe()
+CREATE PROCEDURE sp_CheckDataConsistency()
+CREATE OR REPLACE VIEW vw_token_social_summary AS
+CREATE OR REPLACE VIEW vw_token_images_summary AS
+CREATE VIEW vw_token_complete_profile AS
+CREATE VIEW vw_live_coin_watch_overview AS
+CREATE VIEW vw_trending_pools AS
+CREATE VIEW vw_pool_performance AS
+CREATE VIEW vw_user_portfolio AS
+CREATE VIEW vw_system_health AS
+CREATE VIEW vw_error_summary AS
+CREATE VIEW vw_enhanced_metrics_summary AS
+CREATE VIEW vw_token_overview AS
+CREATE VIEW vw_pool_overview AS
+CREATE VIEW vw_platform_overview AS
+CREATE OR REPLACE VIEW vw_ProcessingQueue AS
+CREATE OR REPLACE VIEW vw_ProcessingDashboard AS

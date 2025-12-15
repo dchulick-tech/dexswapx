@@ -1,0 +1,350 @@
+getlog_abi_runner - Design Document (no code)
+
+Goal: Replace the current pool_tx_runner pipeline with a high-throughput, minimal-write, ABI-aware log harvester that (a) doubles log intake via parallel eth_getLogs calls to NOWNodes & Alchemy, (b) supports multi-address queries per call, (c) writes the smallest possible row set using batch inserts, and (d) introduces robust sessions/workers, checkpoints, metrics, and graceful shutdown.
+1) Files (new names, same spirit as your current trio):
+   a) getlog_abi_runner.py — entrypoint/CLI + signal handling, supervision loop, checkpoints
+   b) getlog_abi_processor.py — orchestration, fast-forward discovery, windowing, concurrency per worker
+   c) getlog_abi_service.py — API clients (NOWNodes/Alchemy), ABI decoding utilities, DB batch writers
+
+I’ve kept the design in the same structure & style you’re already using in pool_tx_runner.py, tx_processor.py, and tx_service.py: clear separation of concerns; emoji-forward log lines; CLI args that mirror your existing flags (--once, --limit, --block-step/window), periodic “cycle stats”, adaptive windows, and checkpoint/heartbeat tables.
+
+1) Scope & Non-Goals
+   a) Scope
+      1. High-throughput eth_getLogs ingestion from two providers in parallel.
+      2. Multi-address queries per call (≥ 20 addresses) controlled via SystemConfig.
+      3. Minimal, batched writes into a new table GetTxLogs (primary key only).
+      4. Unique sessions/workers with heartbeats & restart checks at checkpoints.
+      5. Fast-forward discovery from genesis until first activity, then adaptive windowing.
+      6. Graceful shutdown on SIGTERM/kill-15: finish in-flight calls, flush buffers, exit cleanly.
+      7. ABI ingest into ContractABIs; use ABIs to decode logs and extract any address fields.
+   b) Non-Goals
+      1. Building new analytics views or many secondary indexes (by design we avoid them).
+      2. Full historical backfills for decoded entities beyond minimally required outputs.
+      3. Cross-chain abstraction beyond Sonic/EVM (kept EVM-centric and simple).
+
+2) High-Level Architecture
+   a) getlog_abi_runner
+      ├─ initializes session + workers (unique IDs)
+      ├─ ensures Pools → WalletProcessingState sync (Step 1)
+      ├─ spins processor.run_once_until_complete() or loop (like your current runner)
+      ├─ handles signals, checkpoints, kill-15 graceful drain, summary stats
+      └─ exits cleanly or continues (depending on --once / continuous)
+
+   B) getlog_abi_processor
+      ├─ loads ga_* config (addresses per call, window sizes, etc.)
+      ├─ assigns wallets / address groups to workers
+      ├─ fast-forward discovery when start block == 1 (Step 4)
+      ├─ for each window: calls service.fetch_logs_parallel()
+      ├─ buffers results and invokes service.batch_insert_logs()
+      ├─ updates WPS & metrics at checkpoints; restarts dead workers if allowed
+      └─ yields cycle stats; determines next windows until WpsEndBlock reached
+
+   C) getlog_abi_service
+      ├─ configuration & API client pool for NOWNodes + Alchemy (parallel)
+      ├─ batching of addresses for eth_getLogs; rate limit and retry/backoff
+      ├─ crud management
+      ├─ ABI ingestion to ContractABIs; decode logs to extract wallet addresses
+      ├─ prepares compressed, minimal rows for GetTxLogs
+      └─ executes batch insert (single PK index), transactionally when possible
+
+3) Data Model (Minimalist)
+   
+   3.1 GetTxLogs (NEW; the “one fast table”)
+      a) Primary key only (no secondaries) to maximize write speed.
+         CREATE TABLE GetTxLogs (
+           -- Core identifiers / payload
+           GtlKey BIGINT UNSIGNED AUTO_INCREMENT COMMENT 'Auto-increment log ID',
+           GtlBlockNumber INT UNSIGNED NOT NULL,
+           GtlAddress BINARY(20) NOT NULL COMMENT 'Contract address that emitted the log',
+           GtlData BLOB NULL COMMENT 'Non-indexed log data',
+           GtlSessionId VARBINARY(64) NULL COMMENT 'Session id allow for metrics',
+           GtlTopic0 VARBINARY(32) NULL,
+           GtlTopic1 VARBINARY(32) NULL,
+           GtlTopic2 VARBINARY(32) NULL,
+           GtlTopic3 VARBINARY(32) NULL,
+           GtlTxHash VARCHAR(66) NOT NULL COMMENT 'Transaction hash containing this log',
+           GtlLogIndex INT UNSIGNED NOT NULL,
+           GtlRemoved TINYINT(1) NOT NULL DEFAULT 0,
+           GtlCreatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+           PRIMARY KEY (GtlKey)
+         ) ENGINE=InnoDB ROW_FORMAT=DYNAMIC;
+
+         Why only one index? Faster bulk inserts, less page splits, fewer lock contentions. Downstream consumers can transform out of band.
+
+   3.2 ContractABIs (NEW or reuse)
+
+      CREATE TABLE ContractABIs (
+          CaKey BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          CaAddress VARCHAR(42) NOT NULL,
+          CaAbiJson LONGTEXT,
+          CaAbiHash VARCHAR(64),
+          CaSource VARCHAR(50) DEFAULT 'etherscan',
+          CaIsVerified BOOLEAN DEFAULT FALSE,
+          CaVersion VARCHAR(32) NULL,
+          CaErrorCount INT NOT NULL DEFAULT 0,
+          CaCreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          CaUpdatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+          -- Constraints
+          UNIQUE KEY uk_ca_address (CaAddress),
+
+          -- Indexes
+          INDEX idx_ca_address (CaAddress),
+          INDEX idx_ca_hash (CaAbiHash),
+          INDEX idx_ca_verified (CaIsVerified),
+          INDEX idx_ca_source (CaSource)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC;
+
+   3.3 Session/Worker & Metrics Tables (NEW or reuse existing analogs)
+      3.3.1 GetLogSessions (NEW; the “one fast table” poosible fields - SessionId (PK), StartedAt, Host, ArgsJson, Status, EndedAt, LastCheckpointAt)
+      3.3.2 GetLogWorkers — (NEW; the “one fast table” poosible fields - WorkerId (PK), SessionId (FK), Pid, LeaseUntil, Status, LastHeartbeatAt, LastWindowRangeJson, RestartCount)
+      3.3.3 PerformanceMetrics — (Update; the “one fast table” )
+         CREATE TABLE PerformanceMetrics (
+             PmKey BIGINT UNSIGNED AUTO_INCREMENT,
+             PmOperation VARCHAR(100) NOT NULL,
+             PmExecutionTimeMs INT UNSIGNED NOT NULL,
+             PmMemoryUsageMb DECIMAL(8,2),
+             PmCpuUsagePercent DECIMAL(5,2),
+             PmRowsProcessed INT UNSIGNED,
+             PmCacheHitRate DECIMAL(5,2),
+             PmDatabaseConnections INT UNSIGNED,
+             PmApiRequestsCount INT UNSIGNED,
+             PmErrorCount INT UNSIGNED DEFAULT 0,
+             PmSuccessRate DECIMAL(5,2) DEFAULT 100.00,
+             PmAdditionalData JSON,
+             PmTimestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+             
+             PRIMARY KEY (PmKey),
+             INDEX idx_perf_metrics_operation (PmOperation, PmTimestamp DESC),
+             INDEX idx_perf_metrics_cleanup (PmTimestamp),
+             INDEX idx_perf_metrics_performance (PmExecutionTimeMs DESC, PmSuccessRate ASC),
+             INDEX idx_perf_metrics_cache (PmCacheHitRate DESC)
+         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+         Keep these three lean and focused; they back the “checkpoint & restart” behavior.
+
+   4) Configuration (all in SystemConfig with ga_ prefix)
+      -- =========================
+      -- GetLogs ABI (ga_*)
+      -- =========================
+      ('ga_provider_assignment_policy', 'hash_weighted', 'string',    'Provider assignment policy for WPS '),
+      ('ga_provider_weight_nn',         '50',            'number',    'Percentage assigned to NowNodes (0-100)'),
+      ('ga_provider_weight_ay',         '50',            'number',    'Percentage assigned to Alchemy (0-100)'),
+      ('ga_getlog_address_number',      '20',            'number',    'Max addresses per eth_getLogs request'),
+      ('ga_block_step',                 '2500',          'number',    'Target blocks grow/shrink between min/max'),
+      ('ga_min_block_step',             '1000',          'number',    'Minimum blocks per window'),
+      ('ga_max_block_step',             '50000',         'number',    'Maximum blocks per window'),
+      ('ga_empty_initial_probe',        '200000',        'number',    'fast-forward when starting at genesis'),
+      ('ga_empty_max_step',             '1000000',       'number',    'Maximum during fast-forward'),
+      ('ga_empty_growth_factor',        '2',             'number',    'Growth factor for until activity is found'),
+      ('ga_insert_chunk_size',          '8000',          'number',    'Rows per DB batch insert before flush '),
+      ('ga_insert_max_bytes',           '16777216',      'number',    'Bytes per DB batch insert before flush '),
+      ('ga_checkpoint_interval_sec',    '30',            'number',    'Checkpoint/heartbeat/metrics interval'),
+      ('ga_gather_timeout_sec',         '60',            'number',    'Max wait in-flight tasks gather/drain'),
+      ('ga_shutdown_grace_ms',          '20000',         'number',    'Grace period to final commit SIGTERM (ms)'),
+      ('ga_parallel_requests_per_worker','2',            'number',    'In-flight windows per worker per provider'),
+      ('ga_max_workers',                '25',            'number',    'Maximum concurrent workers'),
+      ('ga_wps_claim_batch',            '50',            'number',    'Rows to claim per batch when WPS work'),
+
+5) Control Flow & Lifecycle
+   Step 1: Seed WPS from Pools (unchanged intent, scoped to new pools)
+      Call your stored procedure sp_InsertNewPoolAddresses to copy new pools into WalletProcessingState (no updates to existing WPS rows).
+      Set WpsStatus = 'processing' for new rows.
+      Set WpsEndBlock = current chain head at seeding time.
+
+   Step 2: Start a unique Session + Workers
+      getlog_abi_runner: creates SessionId and registers GetLogSessions.
+      Spawns N workers (or uses your current worker assignment logic).
+      Each worker registers unique WorkerId (FK to GetLogSessions), stores PID, sets LeaseUntil = now + TTL.
+
+   Step 3: Configure API clients & address packing
+      getlog_abi_service creates two client pools: NOWNodes & Alchemy.
+      Address packing rule: read ga_getlog_address_number and form chunks of up to N addresses per eth_getLogs request.
+      Each worker operates on address chunks and block windows.
+
+   Step 4: Fast-forward discovery and adaptive windowing
+
+      If WpsStartBlock == 1, probe using ga_fast_forward_probe_step.
+      Start with [1, 1 + probe_step]. If empty, leap forward; repeat until you hit first non-empty range.
+      Once data is detected, reduce window to the adaptive size (ga_max_block_window initially; shrink on provider payload size / timeouts).
+      Ensure EndBlock ≤ WpsEndBlock (never read past it).
+      Parallel provider calls: For each (address_chunk, window):
+      Fire both NOWNodes and Alchemy in parallel; when both succeed, union & deduplicate logs; if one fails, accept the other and record metrics.
+      Keep ga_parallel_requests_per_worker in flight.
+
+   Step 5: Batch writes to GetTxLogs (fewest possible writes)
+      Service buffers logs; when buffer_len ≥ ga_batch_insert_size (or window ends), call one batch insert.
+      Only primary key index on GetTxLogs.
+      Use one transaction per batch; commit fast; no upserts unless you truly expect duplicates.
+      ABI decode (optional inline / or staged):
+      Using ContractABIs, match topic0 to an event signature; decode indexed & non-indexed params.
+      Extract any address-typed inputs; store minimally (either in a slim side table like GetTxLogAddresses(txHash, logIndex, name, value) or add a JSON DecodedAddresses column to GetTxLogs if you want to keep a single table).
+      Keep decoding cheap; if decoding ever slows ingestion, toggle via config.
+
+   Step 6: Checkpoint
+      On ga_checkpoint_interval_ms (or after a cycle):
+      Update GetLogWorkers.LeaseUntil, LastHeartbeatAt, and LastWindowRangeJson.
+      Roll metrics into GetLogMetrics (API calls, logs written, blocks processed, errors).
+      Restart checks: For each worker whose heartbeat is stale and no kill-15 pending, restart it (increment RestartCount).
+      Respect kill-15: If kill is seen, do not restart anyone; advance to graceful shutdown path.
+      Graceful shutdown (kill-15)
+      Runner flips a ShutdownRequested flag in memory and DB.
+      Processor stops scheduling new windows, but awaits all in-flight provider calls.
+      Flush any buffered logs to DB.
+      Mark GetLogWorkers.Status='stopped' and GetLogSessions.Status='stopped'.
+      Exit cleanly after ga_shutdown_grace_ms or earlier if idle.
+
+   6) Concurrency Model
+
+      Per Worker:
+         Address chunking by ga_getlog_address_number.
+         Block windows sized adaptively in the processor (upper bounded by ga_max_block_window).
+         In-flight slots: up to ga_parallel_requests_per_worker windows concurrently.
+         Each window uses both providers concurrently; merge results.
+         Backpressure signals:
+         If DB lag (write queue > 2× ga_batch_insert_size) → temporarily reduce ga_parallel_requests_per_worker (down to 1).
+         If provider throttling or timeouts → shrink block windows down toward ga_min_block_window.
+
+   7) Provider Strategy (NowNodes + Alchemy)
+      Parallel “race” (really “dual-source merge”):
+      Issue the same eth_getLogs call to both providers in parallel.
+      Prefer set union of logs, eliminating duplicates by (TxHash, LogIndex) PK (or (ChainId, TxHash, LogIndex)).
+      Metrics: record per-provider latency, error rate, payload size (to guide window tuning).
+      Retries: exponential backoff (ga_retry_*) per provider independently.
+      Rate limit fences: ga_qps_ceiling_per_provider (global), plus jitter to de-sync bursts.
+      Fallback mode: If one provider consistently fails over N windows, auto-disable it for M minutes (configurable) and re-probe later.
+
+   8) Windowing & Fast-Forward Details
+
+      Fast-forward (start=1):
+      Probes: [1..P], [P+1..2P], … until first non-empty.
+      On first hit, binary hunt backward (optional) to narrow the earliest block with activity (keeps history accurate without wasting cycles).
+      Adaptive windowing:
+         Initialize window to ga_max_block_window.
+         If response is too large (near provider payload limits) or slow/timeout, halve the window (bounded by ga_min_block_window).
+         If responses are small and fast, expand window up to ga_max_block_window.
+         Never exceed WpsEndBlock.
+
+   9) WalletProcessingState (WPS) Updates
+
+      As windows complete for a wallet/address group:
+      WpsLastProcessedBlock = max(WpsLastProcessedBlock, window_end)
+      WpsBlocksProcessed += (window_end - window_start + 1)
+      WpsTotalLogs += logs_in_window
+      WpsLastCheckpoint = NOW(), WpsApiCallCount += provider_calls, rate fields as you already track.
+      Completion: when WpsLastProcessedBlock >= WpsEndBlock:
+      Set WpsStatus = 'completed', stamp WpsProcessingCompleted, release worker, move to next pending address.
+      This fixes the “fast-forward handoff” you saw; ensure the normal path triggers on hitting the exact WpsEndBlock.
+
+   10) ABI Management & Decoding
+      Ingestion (startup or on-demand):
+      Load ABIs from local files, verified sources, or provider endpoints.
+      Upsert into ContractABIs keyed by ContractAddress.
+
+   11) Checkpoints, Health, and Restarts
+      Heartbeat every ga_checkpoint_interval_ms:
+      Update GetLogWorkers.LastHeartbeatAt, extend LeaseUntil.
+      Summarize metrics to GetLogMetrics.
+      Liveness checks at checkpoint:
+         If worker’s LeaseUntil < NOW() and no kill-15 pending, mark it stale and restart (record RestartCount += 1).
+         If kill-15 pending, do not restart — proceed to graceful drain.
+
+   12) Observability & Logs (same style as your current trio)
+
+      Runner logs (examples):
+         🚀 Starting getlog_abi_runner
+         🔧 Arguments: { ... }
+         📊 Adaptive window updated: old=..., new=...
+         🌐 Providers: nownodes=OK(220ms), alchemy=OK(180ms), merged=12,345 logs
+         💾 Batch insert: rows=10,000 took=0.42s
+         🧭 Checkpoint: windows=12 api=24 logs=55,212 blocks=120,000
+         🧯 SIGTERM received: draining in-flight=3, flush buffer=7,420
+         ✅ Session complete
+
+      Metrics captured:
+         Per provider: latency p50/p95, error rate, bytes, timeouts.
+         Per worker: windows/min, logs/min, blocks/min, avg batch size.
+         DB: batch commit time, rows/s, retries.
+
+   13) CLI & Modes (aligns with your current flags)
+
+      --once / --continuous
+      --limit (wallets to process this cycle)
+      --block-window (optional override; else adaptive using ga_*)
+      --addresses-per-call (override ga_getlog_address_number)
+      --worker-id (handy for single-worker tests)
+      --log-level, --log-to-db
+      --health-check (dry health probe & exit)
+      --stats-interval (seconds; for periodic “cycle stats” log lines)
+
+      Keep defaults from SystemConfig (ga_*); CLI only overrides.
+
+   14) Performance Notes
+      Write path dominance: Minimize per-row work; avoid JSON parse/serialize in hot path. Buffer → batch insert → commit.
+      One index only on GetTxLogs—the primary key.
+      Row size discipline: prefer VARBINARY over long CHARs where possible; avoid TEXT unless needed.
+      Connection reuse and INSERT ... VALUES (…), (…), … batches; autocommit off during batches.
+      Tune batch size via ga_batch_insert_size (target commit ~100–400 ms).
+
+   15) Testing Strategy
+      Unit: provider clients (retry/backoff), union/dedup logic, ABI decode (topic0 → event → parameters), batch writer (mock DB).
+      Integration:
+         Simulate windows with fixtures (empty → non-empty → heavy).
+      Two providers: one degraded to enforce fallback.
+      SIGTERM handling: in-flight drains + DB flush assertions.
+      Perf/Load:
+         Measure rows/s vs ga_batch_insert_size, ga_parallel_requests_per_worker.
+         Validate DB commit latency stays <500 ms under sustained load.
+
+
+   16) Example OF GetLog Data:      
+         curl -X POST "https://ftm-sonic.nownodes.io" \
+           -H "Content-Type: application/json" \
+           -H "api-key: e6c6739f-bd94-4c40-9e16-3f22e8f75e3e" \
+           -d '{
+             "jsonrpc": "2.0",
+             "method": "eth_getLogs",
+             "params": [{
+               "fromBlock": "0x27F1779",
+               "toBlock": "0x27F2789",
+               "address": [ 
+         "0xf58fc088c33ad46113940173cb0da3dd08c4aa88",
+         "0x24f5cd888057a721f1acd7cba1afa7a8384c3e12",
+         "0xfc64bd7c84f7dc1387d6e752679a533f22f6f1db",
+         "0xd760791b29e7894fb827a94ca433254bb5afb653",
+         "0xec4ee7d6988ab06f7a8daaf8c5fdffde6321be68",
+         "0x61974f520630b11e2af36e2c92cf0c0920dd487a",
+         "0x03281b6f11d943157a973cdb6b39b747501bdbba",
+         "0x7147b69a7271c2a41e6cb8b46bdb4d17eef22fd6",
+         "0x8218825e5964e17d872adcefa4c72d73c0d44021"
+               ]
+             }],
+             "id": 1
+           }'  
+   17) ABI Exxample:  
+      https://api.etherscan.io/v2/api?chainid=146&module=contract&action=getabi&address=0xf58fc088c33ad46113940173cb0da3dd08c4aa88&apikey=TEEAJMIGQZ5AJ1SP83V98NYM4PVCFFZHKK    SystemConfig: 
+         ('ex_base_url','https://api.etherscan.io/v2', 'string'),
+         ('ex_chain_id','146','number'), 
+         ('ex_api_key','TEEAJMIGQZ5AJ1SP83V98NYM4PVCFFZHKK', 'string')
+   18) Other Configuration in SystemConfig 
+      The API calls are not part of the runner ga_.  
+         ga_* → runner/processor/service knobs (generic “getlog abi”).
+         nn_* → NowNodes provider settings.
+         ay_* → Alchemy provider settings.
+         ex_* → Etherscan ABI settings.
+
+         18.1 NowNodes (nn_*)
+            nn_base_url (e.g., https://ftm-sonic.nownodes.io)
+            nn_api_key (header api-key)
+            nn_timeout_ms, nn_qps, nn_max_addresses (if provider has its own cap; else omit)
+
+         18.2 Alchemy (ay_*)
+            ay_base_url (chain RPC URL for eth_getLogs)
+            ay_api_key (header or path style, provider-specific)
+            ay_timeout_ms, ay_qps, ay_max_addresses
+
+         18.3 Etherscan ABI (ex_*)
+            ex_base_url = https://api.etherscan.io/v2
+            ex_chain_id = 146
+            ex_api_key = …
+

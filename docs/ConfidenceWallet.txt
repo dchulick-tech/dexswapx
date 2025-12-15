@@ -1,0 +1,235 @@
+Summary: Records how wallets originally land in the 40/60/80 buckets, (2) applies your Recommended Strategy (heuristics) and RPC checks, and (3) persists final per-wallet outcomes with explicit increase/decrease ranges and a full audit trail.
+
+A) Ground rules: what 40/60/80 originally mean
+  Capture the provenance of the original WiConfidence so we can explain “why” a wallet was 40/60/80 before any boosts:
+    40% – weak/ambiguous linkage (e.g., wallet seen only once, non-canonical role, or undecoded event that merely mentions the address).
+    60% – plausible linkage from a single strong signal (e.g., decoded Transfer as to/from, Swap args extracting user address once, router adjacency).
+    80% – strong, repeatable linkage (e.g., multiple decoded events agreeing on the wallet’s role, or a deterministic emitter that encodes the EOA clearly).
+
+  You keep the raw rows in WalletInteractions(WiConfidence, WiEventName, WiRole, WiPool, WiGtlKey, …) as-is. The plan below adds tables to explain and refine confidence without touching the raw facts.
+
+B) Schema Changes
+  1) Why the wallet was bucketed (original attribution)
+
+  Tracks how the wallet first got 40/60/80.
+
+    CREATE TABLE IF NOT EXISTS WalletConfidenceAttribution (
+      WcaWallet          BINARY(20)   NOT NULL PRIMARY KEY,
+      WcaBaseConfidence  TINYINT UNSIGNED NOT NULL,        -- 40/60/80 (from earliest strong evidence)
+      WcaFirstSeenGtlKey BIGINT UNSIGNED NULL,             -- optional: source log row
+      WcaFirstSeenBlock  INT UNSIGNED NULL,
+      WcaPrimaryReason   VARCHAR(64)  NOT NULL,            -- e.g., 'single_decoded_transfer', 'router_adjacent', 'multi_consensus'
+      WcaSecondaryReason VARCHAR(64)  NULL,                -- optional
+      WcaComputedAt      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY (WcaBaseConfidence),
+      KEY (WcaFirstSeenBlock)
+    ) ENGINE=InnoDB;
+
+  How to populate
+    First time a wallet appears in WalletInteractions:
+      - Decide WcaPrimaryReason from the best event/role seen (the same logic that produced 40/60/80).
+      - Set WcaBaseConfidence to 40/60/80 accordingly and remember the first GTL/Block.
+
+    If a wallet later appears with a higher raw confidence (e.g., first was 60, later an 80-level event), you may update WcaBaseConfidence upward once (store the promotion reason and GTL).
+
+  2) Heuristic facts (free/fast signals)
+
+    Aggregates from WalletInteractions for cheap boosts/downgrades.
+
+    CREATE TABLE IF NOT EXISTS WalletHeuristicFacts (
+      WhWallet             BINARY(20)  NOT NULL PRIMARY KEY,
+      WhEventsSeen         INT UNSIGNED NOT NULL DEFAULT 0,
+      WhDistinctEventTypes INT UNSIGNED NOT NULL DEFAULT 0,
+      WhDistinctPools      INT UNSIGNED NOT NULL DEFAULT 0,
+      WhRoleFromCnt        INT UNSIGNED NOT NULL DEFAULT 0,
+      WhRoleToCnt          INT UNSIGNED NOT NULL DEFAULT 0,
+      WhRoleOtherCnt       INT UNSIGNED NOT NULL DEFAULT 0,
+      WhFirstSeenBlock     INT UNSIGNED DEFAULT NULL,
+      WhLastSeenBlock      INT UNSIGNED DEFAULT NULL,
+      WhUpdatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                               ON UPDATE CURRENT_TIMESTAMP,
+      KEY (WhDistinctEventTypes), KEY (WhDistinctPools), KEY (WhLastSeenBlock)
+    ) ENGINE=InnoDB;
+
+  3) Heuristic scoring (derived scores + effective confidence before RPC)
+
+    Stores boosts/downgrades from your Recommended Strategy.
+
+    CREATE TABLE IF NOT EXISTS WalletHeuristicScore (
+      WsWallet               BINARY(20)   NOT NULL PRIMARY KEY,
+      WsFlags                INT UNSIGNED NOT NULL DEFAULT 0,     -- bitmask: 1=multi-event, 2=role-consistent, 4=cross-pool
+      WsMultiEventDelta      TINYINT  NOT NULL DEFAULT 0,         -- can be + or -
+      WsRoleConsistencyDelta TINYINT  NOT NULL DEFAULT 0,
+      WsCrossPoolDelta       TINYINT  NOT NULL DEFAULT 0,
+      WsBaseConfidence       TINYINT  NOT NULL DEFAULT 0,         -- copy of WcaBaseConfidence at compute time
+      WsHeuristicConfidence  TINYINT  NOT NULL DEFAULT 0,         -- clamped 0..100 (base + deltas)
+      WsComputedAt           DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY (WsHeuristicConfidence)
+    ) ENGINE=InnoDB;
+
+  4) RPC validation (EOA/contract, txcount, balance)
+
+    Rules wallets in/out (or defer) with minimal network cost.
+
+    CREATE TABLE IF NOT EXISTS WalletValidation (
+      WvWallet        BINARY(20)   NOT NULL PRIMARY KEY,
+      WvIsEoa         TINYINT(1)   NOT NULL,                 -- 1 EOA, 0 contract
+      WvTxCount       BIGINT UNSIGNED NOT NULL DEFAULT 0,
+      WvNativeBalWei  DECIMAL(38,0) NOT NULL DEFAULT 0,
+      WvVerdict       ENUM('ruled_in','ruled_out','defer') NOT NULL,
+      WvProvider      VARCHAR(16)  DEFAULT NULL,             -- 'alchemy','nownodes', etc.
+      WvCheckedAt     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY (WvVerdict), KEY (WvCheckedAt)
+    ) ENGINE=InnoDB;
+
+  5) Final per-wallet rollup (no view, materialized outcome)
+
+    Stores the current result your downstream consumers should query.
+
+    CREATE TABLE IF NOT EXISTS WalletConfidenceAggregate (
+      WaWallet             BINARY(20)   NOT NULL PRIMARY KEY,
+      WaBaseConfidence     TINYINT UNSIGNED NOT NULL,       -- from WCA
+      WaHeuristicConfidence TINYINT UNSIGNED NOT NULL,      -- from WHS (already clamped)
+      WaRpcVerdict         ENUM('ruled_in','ruled_out','defer') NOT NULL,
+      WaFinalConfidence    TINYINT UNSIGNED NOT NULL,       -- clamped combination (see decision rules)
+      WaTier               ENUM('low','medium','high','ruled_out') NOT NULL,
+      WaUpdatedAt          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                              ON UPDATE CURRENT_TIMESTAMP,
+      KEY (WaTier), KEY (WaFinalConfidence)
+    ) ENGINE=InnoDB;
+
+  6) Confidence audit trail (who/what changed it, by how much)
+
+    So you can explain every increase/decrease.
+
+    CREATE TABLE IF NOT EXISTS WalletConfidenceAudit (
+      WauKey        BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      WauWallet     BINARY(20)   NOT NULL,
+      WauStage      ENUM('base','heuristics','rpc','final') NOT NULL,
+      WauAction     VARCHAR(64)  NOT NULL,                 -- e.g., 'multi_event+','role_consistency-','code!=0x -> ruled_out'
+      WauDelta      SMALLINT     NOT NULL DEFAULT 0,       -- signed points added/removed
+      WauFrom       TINYINT UNSIGNED NULL,                 -- previous value at that stage (optional)
+      WauTo         TINYINT UNSIGNED NULL,                 -- new value at that stage (optional)
+      WauAt         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY (WauWallet), KEY (WauStage), KEY (WauAt)
+    ) ENGINE=InnoDB;
+
+C) Increase / Decrease ranges
+
+  Below are explicit ranges to apply in WHS (heuristics) and WalletValidation (RPC). All confidence values are clamped to 0–100.
+
+  1) Base → from Attribution (how 40/60/80 was earned)
+
+    WcaPrimaryReason mapping to WcaBaseConfidence (and what to record):
+    single_ambiguous_event → 40
+    single_decoded_strong (e.g., ERC-20 Transfer with clear role) → 60
+    multi_consensus_strong (≥2 decoded events agreeing on same role) → 80
+
+  (If a stronger raw signal appears later, you may promote base once: +20 max, capped at 80, audit with WauStage='base'.)
+
+  2) Heuristic deltas (free & fast)
+
+    Multi-event appearance
+      If WhDistinctEventTypes ≥ 2: +15 to +20 (pick one; default +20)
+      If only 1 event type but WhEventsSeen ≥ 3: +10
+      If WhEventsSeen = 1: -5 (weak signal)
+    
+    Role consistency
+      Let consistency = max(WhRoleFromCnt, WhRoleToCnt, WhRoleOtherCnt) / WhEventsSeen
+      If consistency ≥ 0.8: +10 to +15 (default +15)
+      If consistency ≤ 0.5 and WhEventsSeen ≥ 3: -10
+
+    Cross-pool activity
+      If WhDistinctPools ≥ 2: +10 to +15 (default +15)
+      If WhDistinctPools = 1 and WhEventsSeen ≥ 3: 0 (neutral)
+      If WhDistinctPools = 1 and WhEventsSeen = 1: already penalized above
+
+    Recommended defaults (simple, strong):
+      Multi-event: +20
+      Role consistency: +15
+      Cross-pool: +15
+
+    Total max heuristic boost: +50 (20 + 15 + 15)
+    Possible small penalties: up to –15 (single sighting –5, low consistency –10)
+
+      Examples
+        Base 60 + (20 + 15 + 15) → 100 (clamp to 100)
+        Base 40 + 20 → 60 (promotes marginal wallets into usable range)
+
+      Every applied delta writes a row into WalletConfidenceAudit with stage heuristics and action like multi_event+ or role_consistency-.
+
+  3) RPC effects (cheap triplet)
+
+    a) eth_getCode(address)
+      1. result != '0x' (contract) → Verdict = ruled_out; set Final tier = 'ruled_out', FinalConfidence = 0
+      
+        Audit: rpc: code!=0x -> ruled_out
+      
+      2. If EOA (code == '0x'):
+        txcount > 0 → Verdict = ruled_in, Confidence +10 (cap 100)
+        
+        Audit: rpc: txcount>0 +10
+
+      3. txcount == 0 and balance > 0 → Verdict = ruled_in, Confidence +5
+
+        Audit: rpc: bal>0 +5
+
+      4. txcount == 0 and balance == 0 → Verdict = defer, Confidence –5
+
+        Audit: rpc: inactive -5
+
+    b) These RPC deltas are applied to the heuristic confidence (WsHeuristicConfidence) to compute WaFinalConfidence (clamped). Then set WaTier:
+
+      1. ruled_out → 'ruled_out' regardless of confidence
+
+        Else if WaFinalConfidence ≥ 80 → 'high'
+        Else if WaFinalConfidence ≥ 60 → 'medium'
+        Else → 'low'
+
+D) End-to-end flow (no views, materialized tables only)
+
+  1) Attribution (Base)
+    When a wallet first appears (or a stronger raw signal appears), write/adjust WalletConfidenceAttribution.
+    Audit (WauStage='base') if base promoted.
+
+  2) Facts aggregation
+    Batch upsert WalletHeuristicFacts from WalletInteractions (group by wallet).
+
+  3) Heuristic scoring
+
+    For each wallet:
+      Read WcaBaseConfidence + Wh* facts.
+      Compute deltas per rules above; clamp to 0–100 → WsHeuristicConfidence.
+      Upsert WalletHeuristicScore and write audit rows for each delta applied.
+
+  4) RPC validation (daily/rolling or on-demand)
+    
+    For wallets with base 40/60 (optionally 50) and not recently checked:
+      Batch triplet RPC calls; compute verdict & small deltas (+10/+5/–5; or ruled_out).
+      Upsert WalletValidation and write audit rows for RPC deltas/decisions.
+
+  5) Materialize final
+    For each wallet:
+      Pull WsHeuristicConfidence and WvVerdict.
+      If ruled_out: WaFinalConfidence=0, WaTier='ruled_out'.
+      Else: add RPC delta to heuristic confidence (clamp), set tier by thresholds (≥80 / ≥60).
+      Upsert WalletConfidenceAggregate.
+      Write audit row (WauStage='final', WauAction='finalize', WauFrom, WauTo).
+
+e) How addresses move between buckets
+
+  1) Upward movement (common)
+    A wallet that started in 60 often gets:
+      +20 (multi-event) +15 (role consistency) +15 (cross-pool) = +50 → 110 → 100 cap
+      +10 from txcount>0 → still 100
+      Tier moves medium → high.
+
+    Light promotion from 40
+      A wallet at 40 can reach 60 with a single strong heuristic (+20 multi-event) → now medium.
+      With more signals or RPC ruled_in, can reach ≥80 → high.
+
+  2) Downward movement (rare but useful)
+    60 that’s single-sighting and inconsistent roles could get –5 to –15, possibly drifting to <60 (falls to low).
+    EOA but completely inactive (0 tx, 0 balance) → –5 and defer (still eligible to rise later).
+    Contract (code != 0x): hard drop to ruled_out regardless of prior score.
+

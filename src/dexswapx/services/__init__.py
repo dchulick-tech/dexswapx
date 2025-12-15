@@ -1,0 +1,12 @@
+from dexswapx.runners.runner_bootstrap import get_mgr, get_pr, get_gc, pr_v2_enabled, runner_instrumentation
+from importlib import import_module as _imp
+_m = _imp("runners.getlog_abi_runner")
+for k, v in _m.__dict__.items():
+    if not k.startswith("_"):
+        globals()[k] = v
+
+# If present, make TokenService type-only (safe at import time)
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from dexswapx.services.token_service import TokenService  # noqa: F401
+

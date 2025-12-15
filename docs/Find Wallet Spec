@@ -1,0 +1,363 @@
+I have update the project knowledge with the current code, pleases take the time to review the code in great detail, if you find issues in the review let's fix them.  Also, if you find code not being use let remove the code to reduce BLOUT.  Please provide actual segment of the code and explain what it is performing.  Start from the beginning with the runner,  I have attached the message from the previous thread for your review.
+
+DETAILED CHANGE PLAN: Configuration-Driven Worker Behavior
+Based on the current implementation and your configuration parameters, here are the detailed changes needed:
+1. Database Schema Changes
+1.1 Add 'assigned' Status to WpsStatus Enum
+sql-- CHANGE: Update WpsStatus enum to include 'assigned'
+ALTER TABLE WalletProcessingState 
+MODIFY COLUMN WpsStatus ENUM('pending', 'assigned', 'processing', 'completed', 'failed', 'partial', 'paused') 
+NOT NULL DEFAULT 'pending';
+Purpose: Create intermediate status between 'pending' and 'processing' to reserve addresses for specific providers.
+2. CRUD Method Updates
+2.1 Remove Hardcoded Limits from Chain Maintenance
+Current Code:
+python# PROBLEM: Hardcoded limit of 1000 rows
+heal_limit = int(self.config.get("ga_wps_heal_batch", 1000))
+healed = self.crud.update_wps_end_blocks(chain_tip, heal_limit)
+CHANGE 2.1a: Remove limit parameter from update_wps_end_blocks()
+python# BEFORE
+def update_wps_end_blocks(self, chain_tip: int, limit: int) -> int:
+    sql = """UPDATE WalletProcessingState SET WpsEndBlock = %s WHERE WpsEndBlock IS NULL LIMIT %s"""
+    return self.executor.execute_non_query(sql, (chain_tip, limit))
+
+# AFTER  
+def update_wps_end_blocks(self, chain_tip: int) -> int:
+    sql = """UPDATE WalletProcessingState SET WpsEndBlock = %s WHERE WpsEndBlock IS NULL"""
+    return self.executor.execute_non_query(sql, (chain_tip,))
+CHANGE 2.1b: Update processor to remove limit usage
+python# BEFORE
+heal_limit = int(self.config.get("ga_wps_heal_batch", 1000))
+healed = self.crud.update_wps_end_blocks(chain_tip, heal_limit)
+
+# AFTER
+healed = self.crud.update_wps_end_blocks(chain_tip)
+2.2 Update Provider Assignment to Set 'assigned' Status
+CHANGE 2.2a: Modify update_wps_provider_assignment() to set status
+python# BEFORE
+def update_wps_provider_assignment(self, max_rows: int, nn_weight: int) -> int:
+    sql = """
+        UPDATE WalletProcessingState 
+        SET WpsProvider = CASE 
+            WHEN CRC32(WpsAddress) % 100 < %s THEN 'NN'
+            ELSE 'AY'
+        END
+        WHERE WpsProvider IS NULL 
+        AND WpsStatus = 'pending'
+        LIMIT %s
+    """
+    return self.executor.execute_non_query(sql, (nn_weight, max_rows))
+
+# AFTER
+def update_wps_provider_assignment(self, nn_weight: int) -> int:
+    sql = """
+        UPDATE WalletProcessingState 
+        SET WpsProvider = CASE 
+            WHEN CRC32(WpsAddress) % 100 < %s THEN 'NN'
+            ELSE 'AY'
+        END,
+        WpsStatus = 'assigned'
+        WHERE WpsProvider IS NULL 
+        AND WpsStatus = 'pending'
+    """
+    return self.executor.execute_non_query(sql, (nn_weight,))
+CHANGE 2.2b: Remove limit from processor call
+python# BEFORE
+max_rows = int(self.config.get("ga_wps_claim_batch", 50))
+assigned = self.crud.update_wps_provider_assignment(max_rows, nn_weight)
+
+# AFTER  
+assigned = self.crud.update_wps_provider_assignment(nn_weight)
+2.3 Update Work Claiming to Use 'assigned' Status
+CHANGE 2.3: Modify select_wps_batch() to claim from 'assigned'
+python# BEFORE
+def select_wps_batch(self, provider: str, batch_size: int) -> List[Dict[str, Any]]:
+    sql = """
+        SELECT WpsKey, WpsAddress, WpsStartBlock, WpsLastProcessedBlock, WpsEndBlock
+        FROM WalletProcessingState
+        WHERE WpsStatus = 'pending' 
+        AND WpsProvider = %s
+        ORDER BY WpsKey
+        LIMIT %s
+    """
+
+# AFTER
+def select_wps_batch(self, provider: str, batch_size: int) -> List[Dict[str, Any]]:
+    sql = """
+        SELECT WpsKey, WpsAddress, WpsStartBlock, WpsLastProcessedBlock, WpsEndBlock
+        FROM WalletProcessingState
+        WHERE WpsStatus = 'assigned' 
+        AND WpsProvider = %s
+        ORDER BY WpsPriority DESC, WpsKey ASC
+        LIMIT %s
+    """
+2.4 Add Bulk ABI Processing Method
+CHANGE 2.4: Add new method for bulk ABI processing
+pythondef select_all_wps_addresses(self) -> List[str]:
+    """Get all WPS addresses for bulk ABI processing."""
+    sql = """
+        SELECT DISTINCT WpsAddress 
+        FROM WalletProcessingState 
+        WHERE WpsStatus IN ('pending', 'assigned')
+        AND WpsAddress IS NOT NULL
+    """
+    result = self.executor.execute_query(sql)
+    return [row['WpsAddress'] for row in result.rows] if result and result.rows else []
+2.5 Add Processing Started Timestamp Update
+CHANGE 2.5: Add method to set processing started timestamp
+pythondef update_wps_processing_started(self, wps_keys: List[int]) -> int:
+    """Set processing started timestamp when claiming work."""
+    if not wps_keys:
+        return 0
+    
+    placeholders = ",".join(["%s"] * len(wps_keys))
+    sql = f"""
+        UPDATE WalletProcessingState
+        SET WpsProcessingStarted = NOW()
+        WHERE WpsKey IN ({placeholders})
+        AND WpsProcessingStarted IS NULL
+    """
+    return self.executor.execute_non_query(sql, wps_keys)
+3. Processor Logic Restructure
+3.1 Move Operations to Pre-Loop Phase
+CHANGE 3.1: Restructure run_processing_cycle() method
+BEFORE (Current Flow):
+pythonasync def run_processing_cycle(self, *, once: bool = False) -> int:
+    # WPS seeding (once per processor)
+    if not self._wps_seeded:
+        await self._ensure_wps_seeded_from_pools()
+        self._wps_seeded = True
+    
+    while not self._shutdown_requested:
+        # Provider assignment (every cycle) - WRONG
+        await self._orchestrate_provider_assignment()
+        
+        # Claim work batch
+        wps_batch = await self._claim_work_batch()
+        
+        # ABI fetching per batch - WRONG  
+        await self._ensure_abis_for_batch(wps_batch)
+        
+        # Chain maintenance per cycle - WRONG
+        chain_tip = await self._get_chain_tip_with_business_logic()
+        await self._perform_chain_maintenance(chain_tip)
+AFTER (New Flow):
+pythonasync def run_processing_cycle(self, *, once: bool = False) -> int:
+    exit_code = 0
+    
+    try:
+        # === PRE-LOOP SETUP PHASE (ONCE PER SESSION) ===
+        if not self._session_setup_complete:
+            await self._perform_session_setup()
+            self._session_setup_complete = True
+        
+        # === MAIN PROCESSING LOOP ===
+        while not self._shutdown_requested:
+            cycle_start = time.perf_counter()
+            
+            # Only claim and process assigned work
+            wps_batch = await self._claim_work_batch()
+            if not wps_batch:
+                logger.info(f"No work available for provider {self.provider}")
+                if once:
+                    break
+                await asyncio.sleep(10)
+                continue
+            
+            # Process the batch (existing logic)
+            processed = await self._process_batch_with_business_logic(wps_batch, self._chain_tip)
+            
+            # Performance tracking (existing logic)
+            cycle_time = time.perf_counter() - cycle_start
+            self._track_cycle_performance(cycle_time, len(wps_batch), processed)
+            
+            if once:
+                break
+3.2 Add Session Setup Method
+CHANGE 3.2: Add comprehensive session setup
+pythonasync def _perform_session_setup(self):
+    """Perform one-time session setup operations."""
+    logger.info("🔧 Starting session setup...")
+    
+    # Step 1: Ensure WPS is seeded from Pools table
+    logger.info("1️⃣ Seeding WPS from Pools...")
+    await self._ensure_wps_seeded_from_pools()
+    
+    # Step 2: Bulk ABI processing for ALL addresses
+    logger.info("2️⃣ Processing ABIs for all addresses...")
+    await self._ensure_all_abis_processed()
+    
+    # Step 3: Get chain tip and update ALL WpsEndBlock
+    logger.info("3️⃣ Updating chain tip and end blocks...")
+    self._chain_tip = await self._get_and_update_chain_tip()
+    
+    # Step 4: Assign providers to ALL addresses  
+    logger.info("4️⃣ Assigning providers to all addresses...")
+    await self._assign_all_providers()
+    
+    logger.info("✅ Session setup complete")
+3.3 Implement New Setup Methods
+CHANGE 3.3a: Add bulk ABI processing
+pythonasync def _ensure_all_abis_processed(self):
+    """Process ABIs for all WPS addresses in bulk."""
+    try:
+        # Get all addresses needing ABI processing
+        all_addresses = self.crud.select_all_wps_addresses()
+        if not all_addresses:
+            logger.info("No addresses found for ABI processing")
+            return
+        
+        current_version = self.config.get("abi_current_version", "2.0")
+        
+        # Check for missing ABIs
+        missing_addresses = self.crud.select_missing_abi_addresses(all_addresses)
+        
+        # Check for outdated ABIs  
+        outdated_addresses = self.crud.select_outdated_abi_addresses(all_addresses, current_version)
+        
+        # Combine and process
+        addresses_to_fetch = list(set(missing_addresses + outdated_addresses))
+        
+        if addresses_to_fetch:
+            logger.info(f"Processing ABIs: {len(missing_addresses)} missing, {len(outdated_addresses)} outdated")
+            
+            # Process in chunks to avoid overwhelming APIs
+            abi_fetch_cap = int(self.config.get("fw_abi_fetch_cap", 50))
+            
+            for i in range(0, len(addresses_to_fetch), abi_fetch_cap):
+                chunk = addresses_to_fetch[i:i + abi_fetch_cap]
+                await self._process_abi_chunk(chunk, current_version)
+                
+                # Brief pause between chunks to respect rate limits
+                if i + abi_fetch_cap < len(addresses_to_fetch):
+                    await asyncio.sleep(1)
+        else:
+            logger.info("All ABIs are up to date")
+            
+    except Exception as e:
+        logger.error(f"Bulk ABI processing failed: {e}")
+        # Continue - ABI processing failure shouldn't stop the session
+CHANGE 3.3b: Add chain tip and end block update
+pythonasync def _get_and_update_chain_tip(self) -> int:
+    """Get chain tip and update all WpsEndBlock values."""
+    try:
+        # Get current chain tip using existing logic
+        chain_tip = await self._get_chain_tip_with_business_logic()
+        if chain_tip <= 0:
+            raise ValueError("Could not retrieve valid chain tip")
+        
+        logger.info(f"Current chain tip: {chain_tip:,}")
+        
+        # Update ALL WpsEndBlock values (no limit)
+        updated = self.crud.update_wps_end_blocks(chain_tip)
+        logger.info(f"Updated {updated} WpsEndBlock values to {chain_tip:,}")
+        
+        return chain_tip
+        
+    except Exception as e:
+        logger.error(f"Chain tip update failed: {e}")
+        raise
+CHANGE 3.3c: Add provider assignment
+pythonasync def _assign_all_providers(self):
+    """Assign providers to all pending addresses."""
+    try:
+        nn_weight = int(self.config.get("ga_provider_weight_nn", 50))
+        
+        # Assign providers and set status to 'assigned' (no limit)
+        assigned = self.crud.update_wps_provider_assignment(nn_weight)
+        
+        logger.info(f"Assigned providers to {assigned} addresses (NN weight: {nn_weight}%)")
+        
+    except Exception as e:
+        logger.error(f"Provider assignment failed: {e}")
+        raise
+3.4 Update Claiming Logic
+CHANGE 3.4: Update claiming to set processing started timestamp
+pythonasync def _claim_work_batch(self) -> List[Dict[str, Any]]:
+    """Claim work batch with processing started timestamp."""
+    try:
+        # Select available work
+        wps_rows = self.crud.select_wps_batch(self.provider, self.wps_claim_batch)
+        if not wps_rows:
+            return []
+        
+        # Extract keys
+        wps_keys = [row["WpsKey"] for row in wps_rows if row.get("WpsKey")]
+        if not wps_keys:
+            return []
+        
+        # Claim the work (pending -> processing)
+        claimed = self.crud.update_wps_claimed(wps_keys, self.session_id)
+        
+        # Set processing started timestamp
+        if claimed > 0:
+            self.crud.update_wps_processing_started(wps_keys)
+            logger.debug(f"Claimed {claimed} WPS rows for processing")
+            return wps_rows
+            
+    except Exception as e:
+        logger.error(f"Work claiming failed: {e}")
+    
+    return []
+4. Configuration Usage Updates
+4.1 How Each Configuration Parameter Controls Workers
+Address Batching:
+
+ga_getlog_address_number = 20: Each API call fetches logs for up to 20 addresses
+ga_wps_claim_batch = 50: Each worker claims up to 50 WPS rows per cycle
+
+Block Window Control:
+
+ga_block_step = 2500: Default window size (adaptive)
+ga_min_block_step = 1000: Minimum window when performance is poor
+ga_max_block_step = 50000: Maximum window when performance is good
+
+Fast-Forward Optimization:
+
+ga_empty_initial_probe = 200000: Start with 200K block jumps for genesis addresses
+ga_empty_max_step = 1000000: Maximum jump size during fast-forward
+ga_empty_growth_factor = 2: Double jump size each iteration
+
+Database Operations:
+
+ga_insert_chunk_size = 8000: Batch insert 8000 log rows at once
+ga_insert_max_bytes = 16777216: Or 16MB, whichever comes first
+
+Timing and Coordination:
+
+ga_checkpoint_interval_sec = 30: Heartbeat and metrics every 30 seconds
+ga_gather_timeout_sec = 60: Max wait for in-flight operations during shutdown
+ga_shutdown_grace_ms = 20000: 20 second grace period for clean shutdown
+
+Worker Concurrency:
+
+ga_parallel_requests_per_worker = 2: Each worker processes 2 windows concurrently
+ga_max_workers = 25: Maximum 25 workers total across all providers
+
+5. Summary of All Changes
+Database Changes:
+
+Add 'assigned' status to WpsStatus enum
+Remove hardcoded limits from CRUD methods
+Add bulk processing methods
+Add processing started timestamp method
+
+Processor Changes:
+
+Restructure processing cycle with pre-loop setup phase
+Move ABI processing, chain tip, and provider assignment to setup
+Update claiming logic to use 'assigned' status
+Remove per-cycle operations that should be one-time
+
+Configuration Adherence:
+
+All limits now come from configuration
+Worker behavior fully controlled by config parameters
+No hardcoded values in business logic
+Proper batching and concurrency limits enforced
+
+This plan ensures all worker behavior is configuration-driven while maintaining the efficiency and correctness of the processing pipeline.
+
+
+I'm concerned you are not reviewing the code before providing suggestion or how the code is working.  Example:     WpsStatus ENUM('pending', 'processing', 'completed', 'failed', 'partial', 'paused') NOT NULL DEFAULT 'pending' COMMENT 'Current processing status',
+ The WpsStatus has  'processing' in the ENUM, what else did you miss.  Please confirm the above by reviewing the code in great detail.
