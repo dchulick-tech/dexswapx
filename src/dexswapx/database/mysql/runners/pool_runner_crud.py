@@ -346,8 +346,10 @@ class PoolRunnerCrud:
             pool_address, pool_address_clean.lower(),
             tvl, volume_24h, price_change_24h, int(bool(is_active)), label,
         )
-        po_key = self.e.execute_non_query(sql, vals)
-        return int(po_key)
+        self.e.execute_non_query(sql, vals)
+        # Get the last inserted PoKey using SQL query
+        result = self.e.execute_query("SELECT LAST_INSERT_ID() as id", None)
+        return int(result.rows[0]['id'])
         
     # ─────────────────────────────────────────────────────────────────────
     # TOKENS (required by TokenService)
