@@ -317,13 +317,18 @@ class GetLogAbiRunnerCrud:
             "WpsSlotLeaseExpiry"
         )
     
-        # 1) Debug preselect query
+        # 1) FIXED: Multi-slot preselect query
         pre_sql = f"""
             SELECT {cols}
             FROM WalletProcessingState
             WHERE WpsProvider = %s
-              AND (WpsAssignedWorkerId IS NULL OR WpsSlotLeaseExpiry < NOW())
-              AND WpsStatus != 'completed'
+              AND (
+                  (WpsAssignedWorkerId IS NULL)
+                  OR (WpsAssignedWorkerId != %s AND WpsSlotLeaseExpiry < NOW())
+                  OR (WpsAssignedWorkerId = %s AND WpsAssignedSlot != %s AND WpsSlotLeaseExpiry < NOW())
+                  OR (WpsSlotLeaseExpiry < NOW())
+              )
+              AND WpsStatus = 'pending'
               AND (WpsLastProcessedBlock IS NULL OR WpsLastProcessedBlock < WpsEndBlock)
             ORDER BY WpsPriority DESC, WpsKey
             LIMIT %s
@@ -333,7 +338,7 @@ class GetLogAbiRunnerCrud:
         # print(f"🔍 DEBUG: Parameters: provider={provider}, batch_size={batch_size}")
         
         try:
-            pre = self.executor.execute_query(pre_sql, (provider, int(batch_size)))
+            pre = self.executor.execute_query(pre_sql, (provider, worker_id, worker_id, slot_id, int(batch_size)))
             rows = pre.rows or []
             # print(f"🔍 DEBUG: Preselect returned {len(rows)} rows")
             
@@ -363,12 +368,17 @@ class GetLogAbiRunnerCrud:
                     WpsSlotHeartbeat = NOW(),
                     WpsSlotLeaseExpiry = DATE_ADD(NOW(), INTERVAL 30 MINUTE)
                 WHERE WpsKey IN ({placeholders})
-                  AND WpsAssignedWorkerId IS NULL
+                  AND (
+                      (WpsAssignedWorkerId IS NULL)
+                      OR (WpsAssignedWorkerId != %s AND WpsSlotLeaseExpiry < NOW())
+                      OR (WpsAssignedWorkerId = %s AND WpsAssignedSlot != %s AND WpsSlotLeaseExpiry < NOW())
+                      OR (WpsSlotLeaseExpiry < NOW())
+                  )
             """
             
             # CRITICAL: Ensure slot_id is properly converted to int
             slot_id_int = int(slot_id)
-            update_params = (worker_id, slot_id_int, *wps_keys)
+            update_params = (worker_id, slot_id_int, *wps_keys, worker_id, worker_id, slot_id_int)
             
             # print(f"🔍 DEBUG: Executing update SQL with {len(wps_keys)} keys")
             # print(f"🔍 DEBUG: Update SQL: {upd_sql}")
