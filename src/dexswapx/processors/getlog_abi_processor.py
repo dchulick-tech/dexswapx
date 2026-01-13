@@ -23,6 +23,7 @@ import asyncio
 import hashlib
 import logging
 import time
+import threading
 import random  # inside _process_assigned_address_enhanced, near other local imports
 from datetime import datetime
 from typing import Dict, Any, List, Optional, Tuple
@@ -36,6 +37,11 @@ from dexswapx.core.config_interface import ConfigurationInterface, ConfigAdapter
 logger = logging.getLogger("getlog_abi_processor")
 
 class GetLogAbiProcessor:
+    """Enhanced processor for GetLog ABI operations"""
+    
+    # Class-level lock for serializing assignment calls
+    _assignment_lock = threading.Lock()
+    
     """
     GetLog ABI Processor - Enhanced with Worker Lane Isolation
     ========================================================
@@ -315,19 +321,20 @@ class GetLogAbiProcessor:
             lease_seconds = int(self.config.get("ga_worker_timeout_sec", 120))
 
 
-            summary = self.crud.bulk_assign_batches(
-                    session_id=self.session_id,
-                    provider=self.provider,                 # 'NN' or 'AY'
-                    worker_ids=workers,                     # ['NN-00', 'NN-01', 'AY-00', ...]
-                    slots_per_worker=slots_per_worker,      # create N slots per worker
-                    addr_per_slot=address_per_slot,          # up to K addresses per slot
-                    lease_seconds=lease_seconds,            # slot lease duration
-                )
-            self.logger.info(
-                    f"Pre-assigned {summary.get('assigned', 0)} addresses "
-                    f"across {len(workers) * slots_per_worker} slots "
-                    f"(avg ~{summary.get('avg_per_slot', 0):.2f}/slot)"
-                )
+            # DISABLED: summary = self.crud.bulk_assign_batches(
+            # session_id=self.session_id,
+            # provider=self.provider,                 # 'NN' or 'AY'
+            # worker_ids=workers,                     # ['NN-00', 'NN-01', 'AY-00', ...]
+            # slots_per_worker=slots_per_worker,      # create N slots per worker
+            # addr_per_slot=address_per_slot,          # up to K addresses per slot
+            # lease_seconds=lease_seconds,            # slot lease duration
+            # )
+            # self.logger.info(
+            # f"Pre-assigned {summary.get('assigned', 0)} addresses "
+            # f"across {len(workers) * slots_per_worker} slots "
+            # f"(avg ~{summary.get('avg_per_slot', 0):.2f}/slot)"
+            
+            self.logger.info(f"⚠️  BULK PRE-ASSIGNMENT DISABLED - Testing individual slot assignment")
         
             return workers
         
@@ -797,12 +804,13 @@ class GetLogAbiProcessor:
                 self.logger.debug(f"Slot {worker_id}-{slot_id} claiming new addresses...")
                 
                 try:
-                    current_assignments = self.crud.assign_exclusive_addresses_to_slot(
-                        worker_id=worker_id,
-                        slot_id=slot_id,
-                        provider=self.provider,
-                        batch_size=self.addresses_per_request
-                    )
+                    with GetLogAbiProcessor._assignment_lock:
+                        current_assignments = self.crud.assign_exclusive_addresses_to_slot(
+                            worker_id=worker_id,
+                            slot_id=slot_id,
+                            provider=self.provider,
+                            batch_size=self.addresses_per_request
+                        )
                     print(f"🔍 After assignment 1 : {len(current_assignments)} addresses assigned to {worker_id}-{slot_id}")
                     
                 except Exception as assign_error:
@@ -956,6 +964,24 @@ class GetLogAbiProcessor:
                     
                     self.logger.info(f"🧵 [{worker_id}-{slot_id}] window {next_block:,}-{window_end:,} address {address} attempts {attempts}…")
                     try:
+                        # ENHANCED: Apply fast-forward optimization to skip empty regions
+                        if attempts == 0:  # Only on first attempt, not retries
+                            try:
+                                fast_forward_block = await self._apply_fast_forward_optimization(
+                                    address=address,
+                                    start_block=next_block,
+                                    end_block=window_end
+                                )
+                                if fast_forward_block > next_block:
+                                    self.logger.info(
+                                        f"⚡ Fast-forward: {address} skipped {next_block:,} → {fast_forward_block:,} "
+                                        f"(saved {fast_forward_block - next_block:,} blocks)"
+                                    )
+                                    next_block = fast_forward_block
+                                    window_end = min(next_block + step - 1, end_block)
+                            except Exception as ff_err:
+                                self.logger.debug(f"Fast-forward probe failed (continuing normally): {ff_err}")
+                        
                         # Process this window (fetch logs, persist, update counters)
                         # NOTE: We assume this helper exists already in your codebase.
                         #       It should encapsulate RPC + DB persistence and return True/False.
@@ -2191,12 +2217,13 @@ class GetLogAbiProcessor:
                 self.logger.debug(f"Slot {worker_id}-{slot_id} claiming new addresses...")
                 
                 try:
-                    current_assignments = self.crud.assign_exclusive_addresses_to_slot(
-                        worker_id=worker_id,
-                        slot_id=slot_id,
-                        provider=self.provider,
-                        batch_size=self.addresses_per_request
-                    )
+                    with GetLogAbiProcessor._assignment_lock:
+                        current_assignments = self.crud.assign_exclusive_addresses_to_slot(
+                            worker_id=worker_id,
+                            slot_id=slot_id,
+                            provider=self.provider,
+                            batch_size=self.addresses_per_request
+                        )
                     print(f"🔍 After assignment 2 : {len(current_assignments)} addresses assigned to {worker_id}-{slot_id}")
                     
                 except Exception as assign_error:
