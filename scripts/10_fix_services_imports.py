@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 targets = [p for p in (ROOT / "src").rglob("*.py")] + [p for p in (ROOT / "tests").rglob("*.py")]
@@ -19,4 +19,3 @@ for f in targets:
         replaced += 1
 
 print(f"✅ Rewrote imports in {replaced} files")
-

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-import os, pathlib, textwrap
+import os
+import pathlib
+import textwrap
 
 root = pathlib.Path(os.popen("git rev-parse --show-toplevel").read().strip() or ".")
 unit = root / "tests" / "unit"
 unit.mkdir(parents=True, exist_ok=True)
 
 conftest = unit / "conftest.py"
-conftest.write_text(textwrap.dedent(r'''
+conftest.write_text(
+    textwrap.dedent(
+        r"""
 import os, sys, types, pytest
 
 # Ensure "src" is importable no matter how pytest is launched
@@ -47,9 +51,12 @@ def fake_db():
         def commit(self): self.execs.append(("commit",)); return None
         def rollback(self): self.execs.append(("rollback",)); return None
     return _DB()
-''').lstrip())
+"""
+    ).lstrip()
+)
 
 os.system("git add -A")
-os.system('git commit -m "test(fixtures): add unit-level fake_db/fake_cfg and ensure src in sys.path" || true')
+os.system(
+    'git commit -m "test(fixtures): add unit-level fake_db/fake_cfg and ensure src in sys.path" || true'
+)
 print(f"✅ Wrote {conftest}")
-

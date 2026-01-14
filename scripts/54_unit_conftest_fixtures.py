@@ -1,7 +1,7 @@
 # scripts/54_unit_conftest_fixtures.py
 #!/usr/bin/env python3
-from pathlib import Path
 import textwrap
+from pathlib import Path
 
 dst = Path("tests/unit/conftest.py")
 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -49,4 +49,3 @@ dst.write_text(
 )
 
 print(f"✅ wrote {dst}")
-

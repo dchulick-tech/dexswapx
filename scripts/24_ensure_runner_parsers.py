@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
+import os
+import re
 from pathlib import Path
-import re, os
 
 root = Path(os.popen("git rev-parse --show-toplevel").read().strip() or ".")
 for fname in ("getlog_abi_runner.py", "pool_runner.py"):
@@ -23,7 +24,9 @@ def build_parser():
 
 def build_arg_parser():
     return build_parser()
-""".format(prog=fname.replace(".py",""))
+""".format(
+            prog=fname.replace(".py", "")
+        )
         s += "\n" + parser_block
         changed = True
 
@@ -38,4 +41,3 @@ def build_arg_parser():
 os.system("git add -A")
 os.system('git commit -m "test(runners): ensure build_parser() and argv-friendly main()" || true')
 print("✅ Ensured runner parsers and argv-friendly main()")
-

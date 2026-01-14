@@ -1,7 +1,7 @@
 # scripts/51_restore_runner_shims.py
 #!/usr/bin/env python3
-from pathlib import Path
 import textwrap
+from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 pkg = root / "src" / "dexswapx" / "runners"
@@ -44,4 +44,3 @@ for name in ("pool", "getlog_abi"):
     )
 
 print("✅ dexswapx.runners shims written")
-

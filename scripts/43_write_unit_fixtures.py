@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-import pathlib, textwrap
+import pathlib
+import textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 conftest = ROOT / "tests" / "unit" / "conftest.py"
 conftest.parent.mkdir(parents=True, exist_ok=True)
 
-body = textwrap.dedent("""
+body = textwrap.dedent(
+    """
 import os, sys, types, pathlib, pytest
 
 # Ensure src/ is importable in unit tests
@@ -29,8 +31,8 @@ def fake_cfg(tmp_path):
         "DB_USER": "user",
         "DB_PASS": "pass",
     }
-""").lstrip()
+"""
+).lstrip()
 
 conftest.write_text(body, encoding="utf-8")
 print(f"✅ wrote {conftest}")
-

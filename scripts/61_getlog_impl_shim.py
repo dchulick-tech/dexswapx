@@ -1,8 +1,10 @@
 # scripts/61_getlog_impl_shim.py
 from pathlib import Path
+
 p = Path("src/dexswapx/runners/getlog_abi_impl.py")
 p.parent.mkdir(parents=True, exist_ok=True)
-p.write_text("""\
+p.write_text(
+    """\
 # Minimal shim for tests. Real logic is provided elsewhere or monkeypatched by tests.
 from __future__ import annotations
 from typing import Any, Tuple, Optional
@@ -32,6 +34,7 @@ def get_db_and_cfg() -> Tuple[Any, Any]:
         def commit(self): self.execs.append(("commit", "", {})); return None
         def rollback(self): self.execs.append(("rollback", "", {})); return None
     return _Cfg(), _DB()
-""", encoding="utf-8")
+""",
+    encoding="utf-8",
+)
 print(f"✅ wrote {p}")
-

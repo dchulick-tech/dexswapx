@@ -1,7 +1,7 @@
 # scripts/53_core_init_slim.py
 #!/usr/bin/env python3
-from pathlib import Path
 import re
+from pathlib import Path
 
 p = Path("src/dexswapx/core/__init__.py")
 if not p.exists():
@@ -33,4 +33,3 @@ if s2 != s:
     print("✅ slimmed dexswapx.core.__init__ imports")
 else:
     print("ℹ️ no changes to dexswapx.core.__init__")
-

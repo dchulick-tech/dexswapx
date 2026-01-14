@@ -4,7 +4,7 @@ from pathlib import Path
 p = Path("tests/unit/conftest.py")
 p.parent.mkdir(parents=True, exist_ok=True)
 p.write_text(
-    '''import sys, pathlib, pytest
+    """import sys, pathlib, pytest
 
 # Ensure "src" is importable for unit tests
 src = pathlib.Path(__file__).resolve().parents[2] / "src"
@@ -33,6 +33,6 @@ def fake_cfg(): return _FakeCfg()
 
 @pytest.fixture
 def fake_db(): return _FakeDB()
-''')
+"""
+)
 print(f"✅ wrote {p}")
-

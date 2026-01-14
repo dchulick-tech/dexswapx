@@ -15,10 +15,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "src" / "dexswapx"
 TARGET_POOL = ROOT / "database" / "mysql" / "runners" / "pool_runner_crud.py"
-TARGET_GA   = ROOT / "database" / "mysql" / "runners" / "getlog_abi_runner_crud.py"
-TARGET_GB   = ROOT / "database" / "mysql" / "runners" / "global_crud.py"
+TARGET_GA = ROOT / "database" / "mysql" / "runners" / "getlog_abi_runner_crud.py"
+TARGET_GB = ROOT / "database" / "mysql" / "runners" / "global_crud.py"
 
 FUNC_RE = re.compile(r"^def\s+([a-zA-Z0-9_]+)\s*\(", re.M)
+
 
 def extract_functions(text):
     """Return dict of {name:source} for each top-level def."""
@@ -30,8 +31,8 @@ def extract_functions(text):
             start = i
             name = lines[i].split("(")[0].split()[1]
             # find end (next def/class or EOF)
-            j = i+1
-            while j < len(lines) and not lines[j].startswith(("def ","class ")):
+            j = i + 1
+            while j < len(lines) and not lines[j].startswith(("def ", "class ")):
                 j += 1
             block = "\n".join(lines[start:j])
             out[name] = block
@@ -39,6 +40,7 @@ def extract_functions(text):
         else:
             i += 1
     return out
+
 
 def classify(name):
     if name.startswith("pr_"):
@@ -50,15 +52,18 @@ def classify(name):
     else:
         return TARGET_GB
 
+
 def ensure_file(path):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("import logging\n\n")
 
+
 def append_function(path, name, block):
     ensure_file(path)
     with open(path, "a") as f:
         f.write("\n\n" + block + "\n")
+
 
 def add_import_shim(src_path, name, dest_path):
     lines = Path(src_path).read_text().splitlines()
@@ -70,6 +75,7 @@ def add_import_shim(src_path, name, dest_path):
         lines.insert(0, import_line)
     Path(src_path).write_text("\n".join(lines))
 
+
 def main():
     report = []
     for pyfile in ROOT.rglob("*.py"):
@@ -80,7 +86,12 @@ def main():
         for name, block in funcs.items():
             if "_" not in name:  # not a CRUD convention
                 continue
-            if "execute" not in block and "INSERT" not in block and "SELECT" not in block and "UPDATE" not in block:
+            if (
+                "execute" not in block
+                and "INSERT" not in block
+                and "SELECT" not in block
+                and "UPDATE" not in block
+            ):
                 continue
             dest = classify(name)
             append_function(dest, name, block)
@@ -90,6 +101,6 @@ def main():
             report.append(f"{name} → {dest}")
     print("\n".join(report))
 
+
 if __name__ == "__main__":
     main()
-

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-import re, pathlib, sys
+import pathlib
+import re
+import sys
+
 
 def patch_runner(path: pathlib.Path, default_desc: str):
     if not path.exists():
@@ -25,9 +28,12 @@ parse_args = lambda argv=None: build_parser().parse_args(argv)
 """
     # Wrap main to accept argv if needed
     if re.search(r"def\s+main\s*\(\s*\)\s*:", s) and "argv:" not in s:
-        s = re.sub(r"def\s+main\s*\(\s*\)\s*:",
-                   "def main(argv: list[str] | None = None):\n    argv = argv or []",
-                   s, count=1)
+        s = re.sub(
+            r"def\s+main\s*\(\s*\)\s*:",
+            "def main(argv: list[str] | None = None):\n    argv = argv or []",
+            s,
+            count=1,
+        )
         # If parse_args exists, call with argv; otherwise leave as-is
         if "parse_args(" in s or "build_parser(" in s or "build_arg_parser(" in s:
             s = s.replace("build_arg_parser().parse_args()", "build_parser().parse_args(argv)")
@@ -36,6 +42,7 @@ parse_args = lambda argv=None: build_parser().parse_args(argv)
     path.write_text(s)
     print(f"✅ ensured parser & argv-friendly main in {path}")
 
+
 for pth, desc in [
     (pathlib.Path("src/runners/getlog_abi_runner.py"), "Get logs + ABI runner"),
     (pathlib.Path("src/runners/pool_runner.py"), "Pool runner"),
@@ -43,4 +50,3 @@ for pth, desc in [
     (pathlib.Path("src/dexswapx/runners/pool_runner.py"), "Pool runner (shim)"),
 ]:
     patch_runner(pth, desc)
-

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-from pathlib import Path
 import inspect
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 compat_file = ROOT / "src/dexswapx/api/compat.py"
@@ -30,9 +30,12 @@ for p in (ROOT / "src/dexswapx/api/adapters").glob("*.py"):
     s = p.read_text(encoding="utf-8")
     if "ensure_sync_functions(" not in s:
         s = s.replace("\n", "\n", 1)  # anchor at file start
-        s = "from dexswapx.api.compat import ensure_sync_functions\n" + s + "\nensure_sync_functions(globals())\n"
+        s = (
+            "from dexswapx.api.compat import ensure_sync_functions\n"
+            + s
+            + "\nensure_sync_functions(globals())\n"
+        )
         p.write_text(s, encoding="utf-8")
         print(f"patched {p}")
 
 print("✅ Adapter sync shim installed")
-

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path("/home/acryptoguy/Wing/Sonic/DexSwaps")
 PATTERNS = [(re.compile(r"\bdexswapx\.core\.services\b"), "dexswapx.services")]
+
 
 def rewrite(p: Path):
     t = p.read_text()
@@ -14,12 +15,13 @@ def rewrite(p: Path):
         p.write_text(t)
         print("rewrote", p.relative_to(ROOT))
 
+
 def main():
     for base in ("src", "tests"):
         for p in (ROOT / base).rglob("*.py"):
             rewrite(p)
     print("✅ Imports rewritten where needed.")
 
+
 if __name__ == "__main__":
     main()
-

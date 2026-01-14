@@ -16,13 +16,16 @@ SINGLETONS = [
 
 ENTRY_CANDIDATES = ["run", "start", "execute", "main_loop", "process", "sync", "crawl"]
 
+
 def ensure_imports_and_singletons(src: str) -> str:
     lines = src.splitlines()
     # Insert bootstrap import at the very top if missing
     if BOOT_IMPORT not in src:
         lines.insert(0, BOOT_IMPORT)
     # After imports, add PR/GC singletons if missing
-    already = any("PR = get_pr()" in l for l in lines) and any('GC = get_gc("pool_runner")' in l for l in lines)
+    already = any("PR = get_pr()" in l for l in lines) and any(
+        'GC = get_gc("pool_runner")' in l for l in lines
+    )
     if not already:
         # find last import line
         last_imp = 0
@@ -33,6 +36,7 @@ def ensure_imports_and_singletons(src: str) -> str:
         lines[insert_at:insert_at] = SINGLETONS + [""]
     return "\n".join(lines)
 
+
 def find_entry_function(src: str) -> str | None:
     # Look for def <name>(
     for name in ENTRY_CANDIDATES:
@@ -40,6 +44,7 @@ def find_entry_function(src: str) -> str | None:
         if re.search(pat, src, flags=re.M):
             return name
     return None
+
 
 def ensure_main_guard(src: str, entry: str | None) -> str:
     # If already has __main__ guard, leave it
@@ -55,6 +60,7 @@ def ensure_main_guard(src: str, entry: str | None) -> str:
         block.append("        # TODO: call your entry function here, e.g.: run()")
         block.append("        pass")
     return src + "\n" + "\n".join(block) + "\n"
+
 
 def main():
     if not FILE.exists():
@@ -78,6 +84,6 @@ def main():
     else:
         print("ℹ️ No changes needed (already wired)")
 
+
 if __name__ == "__main__":
     main()
-

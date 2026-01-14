@@ -1,8 +1,10 @@
 # scripts/62_unit_conftest_fixtures.py
 from pathlib import Path
+
 d = Path("tests/unit")
 d.mkdir(parents=True, exist_ok=True)
-(Path(d/"conftest.py")).write_text("""\
+(Path(d / "conftest.py")).write_text(
+    """\
 import sys, os, types, pytest
 # Ensure src on path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src")))
@@ -25,6 +27,7 @@ def fake_db():
         def commit(self): self.execs.append(("commit","",{}))
         def rollback(self): self.execs.append(("rollback","",{}))
     return _DB()
-""", encoding="utf-8")
+""",
+    encoding="utf-8",
+)
 print("✅ wrote tests/unit/conftest.py")
-

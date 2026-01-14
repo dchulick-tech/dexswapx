@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-import pathlib, re, sys
+import pathlib
+import re
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 src = ROOT / "src"
@@ -18,4 +20,3 @@ for path in src.rglob("*.py"):
         changed += 1
 
 print(f"✅ Rewrote imports in {changed} files (core.services → services).")
-
