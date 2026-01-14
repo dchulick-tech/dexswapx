@@ -1,34 +1,54 @@
+"""
+Pool Runner - DexSwapX Liquidity Pool Data Collection
+
+This module implements the pool runner which fetches liquidity pool data
+from DexScreener and other sources, processes it, and stores it in the database.
+
+The runner:
+- Fetches active tokens from the database
+- Retrieves pool data for each token via API
+- Processes and validates pool information
+- Stores pool data, links, and images
+- Tracks execution metrics and progress
+
+Usage:
+    python3 pool_runner.py --once --limit 10
+    python3 pool_runner.py --log-level DEBUG
+
+Author: DexSwapX Team
+"""
+
 #!/usr/bin/env python3
 """
 Enhanced Pool Runner with Full Metrics Logging
 """
 import argparse
 import asyncio
-import logging
 import importlib
+import logging
 import sys
-import uuid
 import traceback
+import uuid
 from datetime import datetime, timezone
-
-from dexswapx.core.logging_manager import LoggingManager
-from dexswapx.database.factory import get_database_manager
-from dexswapx.core.config_validator import ConfigValidator, RunnerType
-from dexswapx.utils.cli_helpers import create_config_helpers
-from dexswapx.utils.helpers import Timer, PerformanceMonitor
-from dexswapx.database.config import ConfigManager
-from dexswapx.core.integration import create_config_with_overrides
 
 # new API stack
 from dexswapx.api.wrapper import ApiWrapper
-
-# repos/services
-from dexswapx.services.token_service import TokenService
-from dexswapx.services.pool_service import PoolService
+from dexswapx.core.config_validator import ConfigValidator, RunnerType
+from dexswapx.core.integration import create_config_with_overrides
+from dexswapx.core.logging_manager import LoggingManager
+from dexswapx.database.config import ConfigManager
+from dexswapx.database.factory import get_database_manager
+from dexswapx.processors.processor_utils import MetricsCollector
 
 # processors
 from dexswapx.processors.token_processor import TokenProcessor
-from dexswapx.processors.processor_utils import MetricsCollector
+from dexswapx.services.pool_service import PoolService
+
+# repos/services
+from dexswapx.services.token_service import TokenService
+from dexswapx.utils.cli_helpers import create_config_helpers
+from dexswapx.utils.helpers import PerformanceMonitor, Timer
+
 
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="DexSwapX Pool Runner")
@@ -45,18 +65,30 @@ def log_error_to_db(db, component: str, message: str, stack_trace: str = None, l
     """Log error to ErrorLog table"""
     try:
         import uuid
+
         sql = """
             INSERT INTO ErrorLog (ElErrorId, ElErrorType, ElSource, ElSeverity, ElMessage, ElStackTrace)
             VALUES (%s, %s, %s, %s, %s, %s)
         """
         error_id = str(uuid.uuid4())
-        db.execute_non_query(sql, (error_id, 'system_error', component, 'high', message, stack_trace))
+        db.execute_non_query(
+            sql, (error_id, "system_error", component, "high", message, stack_trace)
+        )
     except Exception as e:
         if logger:
             logger.debug(f"Could not log error to database: {e}")
 
-def log_performance_metric(db, run_id: str, operation: str, duration_ms: int, 
-                          records: int, success: int, errors: int, logger=None):
+
+def log_performance_metric(
+    db,
+    run_id: str,
+    operation: str,
+    duration_ms: int,
+    records: int,
+    success: int,
+    errors: int,
+    logger=None,
+):
     """Log performance metric to PerformanceMetrics table"""
     try:
         sql = """
@@ -72,7 +104,9 @@ def log_performance_metric(db, run_id: str, operation: str, duration_ms: int,
 
 
 async def amain(args: argparse.Namespace) -> int:
-    LoggingManager.configure(level=getattr(logging, (args.log_level or "INFO").upper(), logging.INFO))
+    LoggingManager.configure(
+        level=getattr(logging, (args.log_level or "INFO").upper(), logging.INFO)
+    )
     logger = logging.getLogger("get_pools_runner")
 
     # --- capability introspection (safe) ---
@@ -83,10 +117,11 @@ async def amain(args: argparse.Namespace) -> int:
     except Exception as e:
         logger.debug("Runner cannot introspect Capability: %s", e)
         _caps_mod = None
- 
+
     # ensure SystemConfig is freshly pulled before reading keys
     from dexswapx.database.config import get_config_manager
-    get_config_manager().reload()    
+
+    get_config_manager().reload()
     cfg = create_config_with_overrides(cli_args=args, env_prefix="DEXSWAPX_")
 
     cfg_helpers = create_config_helpers(logger=logger)
@@ -126,19 +161,23 @@ async def amain(args: argparse.Namespace) -> int:
 
     perf = PerformanceMonitor(logger=logger)
     metrics = MetricsCollector()
-    
+
     # Build the refactored API
     import dexswapx.api.wrapper as _w
-    logger.info("ApiWrapper module file: %s", getattr(_w, "__file__", None))    
+
+    logger.info("ApiWrapper module file: %s", getattr(_w, "__file__", None))
     api = ApiWrapper.from_config(cfg=cfg_helpers.config, logger=logger)
     logger.info("[runner] api wrapper: %s", type(api).__name__)
-    
+
     disable_waits = (
-        cfg.get_bool("pr_disable_rate_limit_waits") if hasattr(cfg, "get_bool")
+        cfg.get_bool("pr_disable_rate_limit_waits")
+        if hasattr(cfg, "get_bool")
         else bool(cfg.get("pr_disable_rate_limit_waits", False))
     )
     api.disable_rate_limit_waits = disable_waits
-    logger.info("⏱ rate-limit waits for pool_runner: %s", "DISABLED" if disable_waits else "ENABLED")
+    logger.info(
+        "⏱ rate-limit waits for pool_runner: %s", "DISABLED" if disable_waits else "ENABLED"
+    )
 
     # Configure output format
     fmt_pairs = cfg.get("pr_pairs_output_format", "DTO")
@@ -150,21 +189,27 @@ async def amain(args: argparse.Namespace) -> int:
 
     token_repo = TokenService(db=db, config=cfg_helpers.config, logger=logger)
     pool_repo = PoolService(db=db, config=cfg_helpers.config, logger=logger)
-    
+
     try:
         get_bool = getattr(cfg_helpers.config, "get_bool", None)
-        is_dry_run = bool(get_bool("dry_run", False)) if callable(get_bool) else bool(cfg_helpers.config.get("dry_run", False))
+        is_dry_run = (
+            bool(get_bool("dry_run", False))
+            if callable(get_bool)
+            else bool(cfg_helpers.config.get("dry_run", False))
+        )
     except Exception:
         is_dry_run = False
-    
+
     if hasattr(token_repo, "set_dry_run"):
         token_repo.set_dry_run(is_dry_run)
     if hasattr(pool_repo, "set_dry_run"):
         pool_repo.set_dry_run(is_dry_run)
-        
-    logger.info("Repo dry-run: token_repo=%s pool_repo=%s",
-                getattr(token_repo, "_dry_run", False),
-                getattr(pool_repo, "_dry_run", False))
+
+    logger.info(
+        "Repo dry-run: token_repo=%s pool_repo=%s",
+        getattr(token_repo, "_dry_run", False),
+        getattr(pool_repo, "_dry_run", False),
+    )
 
     logger.debug(
         "Runner cfg snapshot: gb_chain_id=%r gb_chain_dexid=%r gb_chain_number=%r",
@@ -180,19 +225,21 @@ async def amain(args: argparse.Namespace) -> int:
         db=db,
         component="runner.get_pools",
         run_id=run_id,
-        to_db=bool(args.log_to_db or str(cfg_helpers.config.get("LOG_TO_DB") or "").lower() == "true"),
+        to_db=bool(
+            args.log_to_db or str(cfg_helpers.config.get("LOG_TO_DB") or "").lower() == "true"
+        ),
     )
 
     exit_code = 0
     progress_key = 0
     error_count = 0
-    
+
     try:
         with perf.measure_operation("pool_runner_total"):
             with Timer("run"):
                 chain_num = cfg_helpers.config.get("gb_chain_number", 146)
                 active_tokens = token_repo.pr_get_active_tokens(chain_num)
-                
+
                 if args.offset or args.limit:
                     start = max(args.offset or 0, 0)
                     end = (start + args.limit) if (args.limit and args.limit > 0) else None
@@ -200,28 +247,36 @@ async def amain(args: argparse.Namespace) -> int:
 
                 total_tokens = len(active_tokens)
                 logger.info("🔍 Tokens to process: %s", total_tokens)
-                
+
                 # Track progress in RunnerProgress table
                 try:
                     sql = "INSERT INTO RunnerProgress (RpRunnerName, RpRunId, RpStartedAt, RpStatus, RpTokensTotal) VALUES ('pool_runner', %s, %s, 'running', %s)"
                     db.execute_non_query(sql, (run_id, cycle_started_at, total_tokens))
                     result = db.execute_query("SELECT LAST_INSERT_ID() as id", None)
-                    progress_key = int(result.rows[0]['id'])
+                    progress_key = int(result.rows[0]["id"])
                     logger.info(f"📊 Created RunnerProgress record: {progress_key}")
                 except Exception as e:
                     logger.debug(f"RunnerProgress tracking unavailable: {e}")
-                
+
                 if active_tokens:
                     preview = [
-                        {"TkKey": t.get("TkKey"),
-                         "TkSymbol": t.get("TkSymbol"),
-                         "TkAddress": (t.get("TkAddress") or "")[:10] + "…" if t.get("TkAddress") else None}
+                        {
+                            "TkKey": t.get("TkKey"),
+                            "TkSymbol": t.get("TkSymbol"),
+                            "TkAddress": (
+                                (t.get("TkAddress") or "")[:10] + "…"
+                                if t.get("TkAddress")
+                                else None
+                            ),
+                        }
                         for t in active_tokens[:5]
                     ]
                     logger.debug("First tokens: %s", preview)
 
-                processor = TokenProcessor(api_manager=api, config=cfg_helpers.config, logger=logger)
-                
+                processor = TokenProcessor(
+                    api_manager=api, config=cfg_helpers.config, logger=logger
+                )
+
                 # Process tokens and capture results
                 process_start = datetime.now(timezone.utc)
                 result = await processor.batch_process_tokens(
@@ -234,20 +289,30 @@ async def amain(args: argparse.Namespace) -> int:
                     run_id=run_id,
                     db=db,
                 )
-                process_duration = (datetime.now(timezone.utc) - process_start).total_seconds() * 1000
-                
+                process_duration = (
+                    datetime.now(timezone.utc) - process_start
+                ).total_seconds() * 1000
+
                 # Extract stats if available
                 if result and isinstance(result, dict):
                     error_count = result.get("errors", 0)
-                
+
                 # Log performance metric
                 success_count = total_tokens - error_count
                 log_performance_metric(
-                    db, run_id, "batch_process_tokens", 
-                    int(process_duration), total_tokens, success_count, error_count, logger
+                    db,
+                    run_id,
+                    "batch_process_tokens",
+                    int(process_duration),
+                    total_tokens,
+                    success_count,
+                    error_count,
+                    logger,
                 )
-                
-                logger.info(f"📊 Processed {total_tokens} tokens in {process_duration/1000:.2f}s ({success_count} success, {error_count} errors)")
+
+                logger.info(
+                    f"📊 Processed {total_tokens} tokens in {process_duration/1000:.2f}s ({success_count} success, {error_count} errors)"
+                )
 
                 if args.once:
                     logger.info("🏁 --once flag detected — exiting after one batch.")
@@ -256,10 +321,10 @@ async def amain(args: argparse.Namespace) -> int:
         logger.exception("Runner failed: %s", e)
         error_count += 1
         exit_code = 1
-        
+
         # Log error to ErrorLog table
         log_error_to_db(db, "pool_runner", str(e), traceback.format_exc(), logger)
-        
+
     finally:
         # Complete RunnerProgress record
         if progress_key:
@@ -273,21 +338,32 @@ async def amain(args: argparse.Namespace) -> int:
                         RpErrorCount = %s
                     WHERE RpKey = %s
                 """
-                db.execute_non_query(sql, (status, total_tokens if 'total_tokens' in locals() else 0, error_count, progress_key))
+                db.execute_non_query(
+                    sql,
+                    (
+                        status,
+                        total_tokens if "total_tokens" in locals() else 0,
+                        error_count,
+                        progress_key,
+                    ),
+                )
                 logger.info(f"✅ RunnerProgress completed: {status}")
             except Exception as e:
                 logger.debug(f"Could not update RunnerProgress: {e}")
-        
+
         # Log total runtime
         total_duration = (datetime.now(timezone.utc) - cycle_started_at).total_seconds() * 1000
         log_performance_metric(
-            db, run_id, "pool_runner_total",
-            int(total_duration), 
-            total_tokens if 'total_tokens' in locals() else 0,
-            (total_tokens - error_count) if 'total_tokens' in locals() else 0,
-            error_count, logger
+            db,
+            run_id,
+            "pool_runner_total",
+            int(total_duration),
+            total_tokens if "total_tokens" in locals() else 0,
+            (total_tokens - error_count) if "total_tokens" in locals() else 0,
+            error_count,
+            logger,
         )
-        
+
         try:
             await api.close()
         except Exception:
@@ -296,7 +372,9 @@ async def amain(args: argparse.Namespace) -> int:
     logger.info("Performance metrics: %s", perf.get_performance_metrics())
     return exit_code
 
-from typing import Optional, List
+
+from typing import List, Optional
+
 
 def main(argv: Optional[List[str]] = None) -> None:
     loop = asyncio.new_event_loop()
@@ -306,5 +384,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     finally:
         loop.close()
 
+
 if __name__ == "__main__":
-    import sys; raise SystemExit(main())
+    import sys
+
+    raise SystemExit(main())
