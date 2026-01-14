@@ -1,8 +1,8 @@
 # src/dexswapx/core/services/pool_service.py
 from __future__ import annotations
 
-from typing import Callable, Iterable, Optional
 import logging
+from typing import Callable, Iterable, Optional
 
 try:
     # typed import for the DTO; keep loose to avoid circulars
@@ -11,9 +11,25 @@ except Exception:  # pragma: no cover
     PairDTO = object  # fall back for type hints
 
 POOL_PLATFORMS = {
-    'website','whitepaper','twitter','reddit','telegram','discord','medium',
-    'instagram','tiktok','youtube','linkedin','twitch','spotify','naver','wechat',
-    'soundcloud','dexscreener','docs','other'
+    "website",
+    "whitepaper",
+    "twitter",
+    "reddit",
+    "telegram",
+    "discord",
+    "medium",
+    "instagram",
+    "tiktok",
+    "youtube",
+    "linkedin",
+    "twitch",
+    "spotify",
+    "naver",
+    "wechat",
+    "soundcloud",
+    "dexscreener",
+    "docs",
+    "other",
 }
 
 
@@ -31,13 +47,13 @@ class PoolService:
         self.logger = logger or logging.getLogger(__name__)
         self._dry_run = False
         # ✅ Use CRUD pattern instead of direct db calls
-        if hasattr(db, 'executor'):
+        if hasattr(db, "executor"):
             from dexswapx.database.mysql.runners.pool_runner_crud import PoolRunnerCrud
+
             self.crud = PoolRunnerCrud(db.executor)
         else:
             # Fallback for old manager
             self.crud = db
-
 
     def set_dry_run(self, dry: bool) -> None:
         self._dry_run = bool(dry)
@@ -51,21 +67,21 @@ class PoolService:
         if hasattr(self.crud, "pr_get_pool_by_clean_address_row"):
             row = self.crud.pr_get_pool_by_clean_address_row(addr)
 
-            try: 
+            try:
                 po_key = None
-            
+
                 if row and isinstance(row, list):
                     row = row[0]  # get the first dict
-                
+
                 if isinstance(row, dict) and "PoKey" in row:
-                    po_key = int(row["PoKey"])   
+                    po_key = int(row["PoKey"])
 
                 return po_key
-            
+
             except Exception:
                 return None
         return None
-    
+
     def normalize_pool_platform(self, value: str) -> str:  # ✅ Add self parameter
         value = (value or "").strip().lower()
         if value in POOL_PLATFORMS:
@@ -125,16 +141,14 @@ class PoolService:
             volume_24h=volume_24h,
             price_change_24h=price_change_24h,
         )
-        
 
-    
     def _upsert_pool_links_images(self, pool_key: int, dto: PairDTO) -> tuple[int, int]:
         """
         Upsert PoolLinks and PoolImages; returns (links_added, images_added).
         """
         if not pool_key:
             return 0, 0
-        
+
         # print(f"=== DEBUG POOL LINKS/IMAGES ===")
         # print(f"pool_key: {pool_key}")
         # print(f"dto.websites: {getattr(dto, 'websites', 'MISSING')}")
@@ -143,10 +157,10 @@ class PoolService:
         # print(f"dto.image_url: {getattr(dto, 'image_url', 'MISSING')}")
         # print(f"dry_run: {self._dry_run}")
         # print(f"=== END DEBUG ===")
-    
+
         links_added = 0
         images_added = 0
-    
+
         # Wipe & insert links
         try:
             if not self._dry_run:
@@ -167,13 +181,13 @@ class PoolService:
                     if not url or not str(url).strip():
                         print(f"[links:websites] skip empty url idx={idx} kind={kind!r}")
                         continue
-            
+
                     # print(f"------------- kind {kind}")
                     kind_label = kind or "website"
                     # print(f"About to normalize: {kind_label!r}")
                     platform = self.normalize_pool_platform(str(kind_label))
                     # print(f"[links:websites] normalized platform: {platform!r}")
-   
+
                     if hasattr(self.crud, "pr_insert_pool_link"):
                         # print(f"pr_insert_pool_link {kind_label} url {url}")
                         self.crud.pr_insert_pool_link(
@@ -181,11 +195,11 @@ class PoolService:
                             pl_type="website",
                             pl_platform=platform,
                             url=url,
-                            label=platform
+                            label=platform,
                         )
                         links_added += 1
 
-                socials  = list(getattr(dto, "socials",  []) or [])
+                socials = list(getattr(dto, "socials", []) or [])
                 # print(f"[links] processing socials: count={len(socials)}")
                 for idx, pair in enumerate(socials):
                     try:
@@ -196,28 +210,26 @@ class PoolService:
                     if not url or not str(url).strip():
                         print(f"[links:socials] skip empty url idx={idx} kind={kind!r}")
                         continue
-    
+
                     kind_label = kind or "social"
                     # print(f"About to normalize: {kind_label!r}")
                     platform = self.normalize_pool_platform(str(kind_label))
                     # print(f"[links:socials] normalized platform: {platform!r}")
 
-
                     if hasattr(self.crud, "pr_insert_pool_link"):
                         # print(f"_____socials______Kind {kind} url {url}")
                         self.crud.pr_insert_pool_link(
-                            pool_key=pool_key, 
-                            pl_type="social", 
+                            pool_key=pool_key,
+                            pl_type="social",
                             pl_platform=platform,
                             url=url,
-                            label=platform
+                            label=platform,
                         )
                         links_added += 1
 
-                    
         except Exception as e:
             self.logger.debug("PoolLinks upsert skipped: %s", e)
-    
+
         # Wipe & insert images
         try:
             if not self._dry_run:
@@ -226,28 +238,31 @@ class PoolService:
                 image_url = getattr(dto, "image_url", None)
                 if image_url:
                     if hasattr(self.crud, "pr_insert_pool_image"):
-                        self.crud.pr_insert_pool_image(pool_key=pool_key, image_type="logo", image_url=image_url)
+                        self.crud.pr_insert_pool_image(
+                            pool_key=pool_key, image_type="logo", image_url=image_url
+                        )
                     images_added += 1
-                
-                w = getattr(dto, 'images', None)
+
+                w = getattr(dto, "images", None)
                 for kind, url in w:
                     if not url or not str(url).strip():
                         continue  # skip empty or whitespace URLs
-                
-                    kind_label = kind or "other"       # fallback if kind is None/empty
-                    sknd = kind_label.lower()            # normalized platform key
-                
+
+                    kind_label = kind or "other"  # fallback if kind is None/empty
+                    sknd = kind_label.lower()  # normalized platform key
+
                     if hasattr(self.crud, "pr_insert_pool_image"):
                         # print(f"___images__ADDED_________Kind {kind_label} url {url}")
-                        self.crud.pr_insert_pool_image(pool_key=pool_key, image_type=sknd, image_url=image_url)
-                
+                        self.crud.pr_insert_pool_image(
+                            pool_key=pool_key, image_type=sknd, image_url=image_url
+                        )
+
                         images_added += 1
-                    
+
         except Exception as e:
             self.logger.debug("PoolImages upsert skipped: %s", e)
-    
-        return links_added, images_added
 
+        return links_added, images_added
 
     # ---- public API --------------------------------------------------------
 
@@ -258,7 +273,10 @@ class PoolService:
         token_address: str,
         pairs: Iterable[PairDTO],
         ensure_token_key_fn: Optional[
-            Callable[[str, int, Optional[str], Optional[str], Optional[int], Optional[float]], Optional[int]]
+            Callable[
+                [str, int, Optional[str], Optional[str], Optional[int], Optional[float]],
+                Optional[int],
+            ]
         ] = None,
         chain_id_int: Optional[int] = None,
     ) -> dict:
@@ -270,11 +288,11 @@ class PoolService:
         updated_n = 0
         links_n = 0
         images_n = 0
-    
+
         token_addr_l = (token_address or "").lower()
         chain_id = int(chain_id_int or int(self.config.get_int("gb_chain_number", 0)))
-    
-        for dto in (pairs or []):
+
+        for dto in pairs or []:
             try:
                 # print(f"--------  dto {dto}")
                 pair_addr = getattr(dto, "id", None) or getattr(dto, "pair_address", None)
@@ -282,17 +300,21 @@ class PoolService:
                     continue
                 pair_addr_l = str(pair_addr).lower()
                 # print(f"--------  pair_addr_l {pair_addr_l}")
-    
+
                 # Basic naming/dex
                 base_sym = getattr(dto, "base", None)
                 quote_sym = getattr(dto, "quote", None)
-                name = f"{base_sym}/{quote_sym}" if base_sym and quote_sym else (base_sym or quote_sym or "Pool")
+                name = (
+                    f"{base_sym}/{quote_sym}"
+                    if base_sym and quote_sym
+                    else (base_sym or quote_sym or "Pool")
+                )
                 dex_id = getattr(dto, "dex", None) or getattr(dto, "dex_id", None) or "unknown"
-    
+
                 # Existing pool?
                 po_key = self._get_pool_key_by_address(pair_addr_l)
                 # print(f"--------  po_key {po_key}")
-    
+
                 # Ensure token0/token1 keys
                 base_addr = getattr(dto, "base_address", None) or ""
                 quote_addr = getattr(dto, "quote_address", None) or ""
@@ -302,13 +324,22 @@ class PoolService:
                 if base_addr and base_addr.lower() == token_addr_l:
                     tk0 = int(token_key)
                 elif ensure_token_key_fn and base_addr:
-                    tk0 = ensure_token_key_fn(base_addr, chain_id, getattr(dto, "base_name", None), base_sym, None, None)
+                    tk0 = ensure_token_key_fn(
+                        base_addr, chain_id, getattr(dto, "base_name", None), base_sym, None, None
+                    )
                 if quote_addr and quote_addr.lower() == token_addr_l:
                     tk1 = int(token_key)
                 elif ensure_token_key_fn and quote_addr:
-                    tk1 = ensure_token_key_fn(quote_addr, chain_id, getattr(dto, "quote_name", None), quote_sym, None, None)
+                    tk1 = ensure_token_key_fn(
+                        quote_addr,
+                        chain_id,
+                        getattr(dto, "quote_name", None),
+                        quote_sym,
+                        None,
+                        None,
+                    )
 
-                # print(f" ------###################--------- tk0 {tk0} tk1 {tk1}")                
+                # print(f" ------###################--------- tk0 {tk0} tk1 {tk1}")
                 # Metrics from DTO
                 tvl = getattr(dto, "liquidity_usd", None)
                 vol24 = getattr(dto, "volume_24h", None)
@@ -317,11 +348,12 @@ class PoolService:
 
                 # print(f"-------$$$$$$$$$$$$--------- label {label}")
 
-    
                 if po_key:
                     # update metrics
                     # print(f"---------------- _update_metrics")
-                    self._update_metrics(pool_key=int(po_key), tvl=tvl, volume_24h=vol24, price_change_24h=chg24)
+                    self._update_metrics(
+                        pool_key=int(po_key), tvl=tvl, volume_24h=vol24, price_change_24h=chg24
+                    )
                     # links/images
                     ln, im = self._upsert_pool_links_images(pool_key=int(po_key), dto=dto)
                     # print(f"---------------- _upsert_pool_links_images  link {ln} images {im}")
@@ -352,8 +384,8 @@ class PoolService:
                     self.logger.info(f"   🎯 New Links {ln}  Images {im}")
                     # If dry-run, new_key may be None; still count the intent
                     created_n += 1
-    
+
             except Exception as e:
                 self.logger.warning("Pool upsert failed for: %s", e)
-    
+
         return {"created": created_n, "updated": updated_n, "links": links_n, "images": images_n}

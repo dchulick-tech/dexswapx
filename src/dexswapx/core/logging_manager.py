@@ -12,16 +12,17 @@ License: MIT
 ================================================================================
 """
 
-import logging
-import time
-import sys
 import json
-from logging.handlers import RotatingFileHandler, MemoryHandler
-from typing import Optional, Dict, Any
+import logging
+import sys
+import time
+from logging.handlers import MemoryHandler, RotatingFileHandler
+from typing import Any, Dict, Optional
 
 # Optional: load defaults from a config manager if present
 try:
     from dexswapx.core.integration import get_config_manager
+
     # may be None in some contexts
 except Exception:
     get_config_manager = None
@@ -29,10 +30,19 @@ except Exception:
 
 class RunnerTagFilter(logging.Filter):
     """Injects active runner name into all log records as `runner`."""
+
     def filter(self, record: logging.LogRecord) -> bool:
-        cfg = get_config_manager()
-        record.runner = cfg.get_active_runner(default="unknown")
+        if get_config_manager:
+            try:
+                cfg = get_config_manager()
+                record.runner = cfg.get_active_runner(default="unknown")
+            except Exception:
+                record.runner = "unknown"
+        else:
+            record.runner = "unknown"
         return True
+
+
 # -----------------------------------------------------------------------------
 # DB log handler (perf change 3) — the missing piece
 # -----------------------------------------------------------------------------
@@ -54,7 +64,7 @@ class _DBLogHandler(logging.Handler):
                 self.db = None
         self.component = component
         self.run_id = run_id
-        
+
     def emit(self, record: logging.LogRecord) -> None:
         try:
             msg = self.format(record)
@@ -116,7 +126,7 @@ class LoggingManager:
         # Only configure once
         if not self.logger.handlers:
             self._configure_handlers()
-            
+
         # used by warn_rl()
         self._last_log: Dict[str, float] = {}
         self._suppress_window_sec: float = 60.0
@@ -128,13 +138,13 @@ class LoggingManager:
         if (now - last) >= self._suppress_window_sec:
             self.logger.warning(message)
             self._last_log[key] = now
-            
+
     @staticmethod
     def configure(
         name: Optional[str] = None,
         level: int = logging.INFO,
         *,
-        stream = sys.stdout,
+        stream=sys.stdout,
         fmt: str = "%(asctime)s - %(levelname)s - %(name)s - %(message)s",
         datefmt: str = "%Y-%m-%d %H:%M:%S",
         force: bool = True,
@@ -154,7 +164,8 @@ class LoggingManager:
         logger = logging.getLogger(logger_name)
         logger.setLevel(level)
 
-        # console handler is already attached via basicConfig, but we can add runner tag globally
+        # console handler is already attached via basicConfig, but we can add
+        # runner tag globally
         for handler in logger.handlers:
             handler.addFilter(RunnerTagFilter())
             handler.setFormatter(
@@ -163,18 +174,22 @@ class LoggingManager:
                     datefmt=datefmt,
                 )
             )
-            
+
         # Optional rotating file
         if file_path:
-            fh = RotatingFileHandler(file_path, maxBytes=file_max_bytes, backupCount=file_backup_count)
+            fh = RotatingFileHandler(
+                file_path, maxBytes=file_max_bytes, backupCount=file_backup_count
+            )
             # ensure runner tag exists on file logs, too
             fh.addFilter(RunnerTagFilter())
-            fh.setFormatter(logging.Formatter(
-                "%(asctime)s - %(levelname)s - %(runner)s - %(message)s",
-                datefmt=datefmt,
-            ))
+            fh.setFormatter(
+                logging.Formatter(
+                    "%(asctime)s - %(levelname)s - %(runner)s - %(message)s",
+                    datefmt=datefmt,
+                )
+            )
             logger.addHandler(fh)
-        
+
             if memory_capacity and memory_capacity > 0:
                 mh = MemoryHandler(capacity=memory_capacity, target=fh)
                 logger.addHandler(mh)
@@ -201,9 +216,9 @@ class LoggingManager:
         if to_db and db:
             dbh = _DBLogHandler(db, component=component, run_id=run_id)
             dbh.addFilter(RunnerTagFilter())
-            dbh.setFormatter(logging.Formatter(
-                "%(asctime)s - %(levelname)s - %(runner)s - %(message)s"
-            ))
+            dbh.setFormatter(
+                logging.Formatter("%(asctime)s - %(levelname)s - %(runner)s - %(message)s")
+            )
             logger.addHandler(dbh)
 
         return logger
@@ -216,6 +231,8 @@ def get_logging_manager():
     Simply returns the LoggingManager class.
     """
     return LoggingManager
+
+
 # -----------------------------------------------------------------------------
 # Optional: convenience function to build from SystemConfig (kept simple)
 # -----------------------------------------------------------------------------

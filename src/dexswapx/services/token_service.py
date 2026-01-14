@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-from typing import Any, Dict, List, Optional, Iterable
-from datetime import datetime, timezone
+
 import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, Iterable, List, Optional
 
 from dexswapx.api.models import LiveCoinWatchSnapshot
 from dexswapx.database.mysql.runners.pool_runner_crud import PoolRunnerCrud
+
 
 class TokenService:
     """
@@ -15,8 +17,9 @@ class TokenService:
     def __init__(self, db, config=None, logger: Optional[logging.Logger] = None):
         self.db = db
         # Use CRUD pattern instead of direct db calls
-        if hasattr(db, 'executor'):
+        if hasattr(db, "executor"):
             from dexswapx.database.mysql.runners.pool_runner_crud import PoolRunnerCrud
+
             self.crud = PoolRunnerCrud(db.executor)
         else:
             # Fallback for old manager
@@ -33,10 +36,10 @@ class TokenService:
         except Exception:
             # keep going; default False
             pass
-        
+
     def pr_get_active_tokens(self, chain_id: int):
         return self.crud.pr_get_active_tokens(chain_filter=chain_id)
-    
+
     def set_dry_run(self, dry_run: bool) -> None:
         self._dry_run = bool(dry_run)
 
@@ -65,7 +68,9 @@ class TokenService:
             if existing and existing.get("TkKey"):
                 return int(existing["TkKey"])
             if self._dry_run:
-                self.logger.info("🧪 DRY RUN: Would create token %s (%s)", symbol or name or "?", address)
+                self.logger.info(
+                    "🧪 DRY RUN: Would create token %s (%s)", symbol or name or "?", address
+                )
                 return None
             # print(f"______________ Insert Token {address} {name}  {symbol}")
             return self.crud.pr_create_token_basic(
@@ -81,7 +86,7 @@ class TokenService:
         except Exception as e:
             self.logger.error("ensure_token_key failed: %s", e)
         return None
-        
+
     def upsert_tph_from_ds(
         self,
         *,
@@ -110,7 +115,7 @@ class TokenService:
         except Exception as e:
             self.logger.error("pr_insert_token_price_history failed for tk=%s: %s", token_key, e)
 
-    # ----- DS Market Upsert (price history handled in DB layer if present) -----
+    # ----- DS Market Upsert (price history handled in DB layer if present) --
     def upsert_market_from_ds(
         self,
         *,
@@ -150,7 +155,7 @@ class TokenService:
 
         self.logger.warning("Disabling LCW for token %s", token_key)
         self.crud.pr_disable_token_lcw(token_key)
-         
+
     async def upsert_lcw_snapshot(
         self,
         *,
@@ -168,8 +173,11 @@ class TokenService:
           - Insert a TokenPriceHistory point (if your proc does it)
         """
         if dry_run or getattr(self, "_dry_run", False):
-            self.logger.debug("🧪 DRY RUN: pr_upsert_livecoinwatch_data tk=%s provider=%s",
-                             token_key, provider_override or "livecoinwatch")
+            self.logger.debug(
+                "🧪 DRY RUN: pr_upsert_livecoinwatch_data tk=%s provider=%s",
+                token_key,
+                provider_override or "livecoinwatch",
+            )
             return 0
 
         payload = getattr(snapshot, "raw", None) or {}
@@ -185,4 +193,3 @@ class TokenService:
             )
         self.logger.warning("DB missing pr_upsert_livecoinwatch_data; LCW snapshot not persisted")
         return 0
-

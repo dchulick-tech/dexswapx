@@ -4,8 +4,9 @@ Database-specific utility functions for DexSwapX.
 Handles database type coercion, error detection, and data normalization.
 """
 
-from typing import Any, Optional, Sequence
 from decimal import Decimal
+from typing import Any, Optional, Sequence
+
 
 def is_mysql_duplicate_error(exc: Exception) -> bool:
     """Detect MySQL duplicate key error (1062) across common DB drivers."""
@@ -19,7 +20,9 @@ def is_mysql_duplicate_error(exc: Exception) -> bool:
     except Exception:
         return False
 
+
 # database_utils.py
+
 
 def coerce_pokey(value) -> int:
     """
@@ -51,7 +54,6 @@ def coerce_int_key(value, *, default: int | None = None) -> int:
         if default is not None:
             return default
         raise
-
 
 
 # Add other database-specific functions from formatters.py

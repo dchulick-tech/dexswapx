@@ -4,7 +4,7 @@ Performance tracking utilities for DexSwapX.
 Contains PerformanceTracker and related utilities.
 """
 
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import List, Optional
 
@@ -27,7 +27,8 @@ class PerformanceTracker:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours_back)
 
         relevant_metrics = [
-            m for m in self._metrics 
+            m
+            for m in self._metrics
             if m.PmOperation == operation and m.PmTimestamp and m.PmTimestamp > cutoff
         ]
 
@@ -42,7 +43,8 @@ class PerformanceTracker:
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours_back)
 
         relevant_metrics = [
-            m for m in self._metrics 
+            m
+            for m in self._metrics
             if m.PmOperation == operation and m.PmTimestamp and m.PmTimestamp > cutoff
         ]
 
@@ -52,17 +54,18 @@ class PerformanceTracker:
         total_success_rate = sum(m.PmSuccessRate for m in relevant_metrics)
         return total_success_rate / len(relevant_metrics)
 
-    def get_slow_operations(self, threshold_ms: int = 5000, hours_back: int = 24) -> List[PerformanceMetric]:
+    def get_slow_operations(
+        self, threshold_ms: int = 5000, hours_back: int = 24
+    ) -> List[PerformanceMetric]:
         """Get operations that are running slowly."""
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours_back)
 
         return [
-            m for m in self._metrics
+            m
+            for m in self._metrics
             if (m.PmTimestamp and m.PmTimestamp > cutoff and m.PmExecutionTimeMs > threshold_ms)
         ]
 
 
 # Export tracking classes
-__all__ = [
-    'PerformanceTracker'
-]
+__all__ = ["PerformanceTracker"]

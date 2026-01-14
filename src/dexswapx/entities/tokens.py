@@ -7,18 +7,18 @@ Contains Token, TokenImage, and LiveCoinWatchData models.
 import hashlib
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
 from dexswapx.entities.base import BaseEntity
-from dexswapx.entities.enums import SyncStatus, ImageType, ImageSource
+from dexswapx.entities.enums import ImageSource, ImageType, SyncStatus
 
 
 @dataclass
 class Token(BaseEntity):
     """Enhanced Token data model matching DDL schema with improved functionality."""
-    
+
     TkKey: Optional[int] = None
     TkAddress: str = ""
     TkChainId: int = 146
@@ -26,7 +26,7 @@ class Token(BaseEntity):
     TkSymbol: str = ""
     TkDecimals: int = 18
     TkLogoUrl: Optional[str] = None
-    
+
     # Supply and market data
     TkTotalSupply: Optional[Decimal] = None
     TkCirculatingSupply: Optional[Decimal] = None
@@ -38,13 +38,13 @@ class Token(BaseEntity):
     TkPriceChange1h: Optional[Decimal] = None
     TkPriceChange24h: Optional[Decimal] = None
     TkPriceChange7d: Optional[Decimal] = None
-    
+
     # DexScreener integration
     TkDexscreenerUrl: Optional[str] = None
     TkDexscreenerPairAddress: Optional[str] = None
     TkDexscreenerLastSync: Optional[datetime] = None
     TkDexscreenerSyncStatus: SyncStatus = SyncStatus.PENDING
-    
+
     # LiveCoinWatch integration
     TkLcwCoinId: Optional[str] = None
     TkLcwLastSync: Optional[datetime] = None
@@ -54,7 +54,7 @@ class Token(BaseEntity):
     TkLcwRate: Optional[Decimal] = None
     TkLcwVolume: Optional[Decimal] = None
     TkLcwCap: Optional[Decimal] = None
-    
+
     # Social and metadata
     TkWebsite: Optional[str] = None
     TkTwitter: Optional[str] = None
@@ -62,7 +62,7 @@ class Token(BaseEntity):
     TkDiscord: Optional[str] = None
     TkDescription: Optional[str] = None
     TkTags: Optional[str] = None
-    
+
     # Status and metadata
     TkIsActive: bool = True
     TkIsVerified: bool = False
@@ -76,21 +76,21 @@ class Token(BaseEntity):
         """Post-initialization processing."""
         if self.TkAddress:
             self.TkAddress = self.TkAddress.lower()
-        
+
         # Validate address format
-        if self.TkAddress and not re.match(r'^0x[a-fA-F0-9]{40}$', self.TkAddress):
+        if self.TkAddress and not re.match(r"^0x[a-fA-F0-9]{40}$", self.TkAddress):
             raise ValueError(f"Invalid token address format: {self.TkAddress}")
 
     def is_stablecoin(self) -> bool:
         """Check if token is likely a stablecoin."""
-        stablecoin_symbols = ['USDT', 'USDC', 'DAI', 'BUSD', 'UST', 'FRAX', 'MIM']
+        stablecoin_symbols = ["USDT", "USDC", "DAI", "BUSD", "UST", "FRAX", "MIM"]
         return self.TkSymbol.upper() in stablecoin_symbols
 
     def has_recent_sync(self, hours: int = 24) -> bool:
         """Check if token has been synced recently."""
         if not self.TkLastUpdated:
             return False
-        
+
         cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
         return self.TkLastUpdated > cutoff
 
@@ -107,9 +107,7 @@ class Token(BaseEntity):
             return delta.days
         return None
 
-    def mark_completed(
-        self, records_processed: int = 0, duration: Optional[float] = None
-    ):
+    def mark_completed(self, records_processed: int = 0, duration: Optional[float] = None):
         """Mark sync as completed."""
         self.TsrSyncStatus = SyncStatus.COMPLETED
         self.TsrLastSyncAt = datetime.now(timezone.utc)
@@ -122,11 +120,12 @@ class Token(BaseEntity):
         self.TsrSyncStatus = SyncStatus.FAILED
         self.TsrErrorMessage = error_message
         self.TsrLastSyncAt = datetime.now(timezone.utc)
-        
+
+
 @dataclass
 class TokenImage(BaseEntity):
     """Token image data matching DDL."""
-    
+
     TiKey: Optional[int] = None
     TiTkKey: int = 0
     TiImageType: ImageType = ImageType.PNG64
@@ -196,7 +195,13 @@ class LiveCoinWatchData(BaseEntity):
 
     def get_best_delta(self) -> Optional[Decimal]:
         """Get the most significant price delta."""
-        deltas = [self.LcwDeltaDay, self.LcwDeltaWeek, self.LcwDeltaMonth, self.LcwDeltaQuarter, self.LcwDeltaYear]
+        deltas = [
+            self.LcwDeltaDay,
+            self.LcwDeltaWeek,
+            self.LcwDeltaMonth,
+            self.LcwDeltaQuarter,
+            self.LcwDeltaYear,
+        ]
 
         valid_deltas = [d for d in deltas if d is not None]
         if not valid_deltas:
@@ -206,8 +211,4 @@ class LiveCoinWatchData(BaseEntity):
 
 
 # Export token-related classes
-__all__ = [
-    'Token',
-    'TokenImage', 
-    'LiveCoinWatchData'
-]
+__all__ = ["Token", "TokenImage", "LiveCoinWatchData"]

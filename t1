@@ -1,0 +1,12 @@
+# Get most recent log
+last_run=/Users/dchulick/Wing/Sonic/Dex/logs/pool_runner/pool_runner_20251221_230000.log
+
+# Look for "Final metrics" line
+metrics=`tail -5 "$last_run" | grep "metrics" | tail -1`
+
+# Status decision:
+if [ -n "${metricsi}" ]; then
+    ✅ "DEPLOYED (active)" + show metrics
+else
+    ⚠️ "DEPLOYED (running)" (no metrics found)
+fi

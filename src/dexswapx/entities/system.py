@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional, Union
 
 from dexswapx.entities.base import BaseEntity
-from dexswapx.entities.enums import EventType, ErrorType, ErrorSeverity
+from dexswapx.entities.enums import ErrorSeverity, ErrorType, EventType
 
 
 @dataclass
@@ -34,7 +34,6 @@ class SystemEvent(BaseEntity):
     SeResolutionMessage: str = ""
     SeRunnerName: str = ""
 
-
     def resolve(self, resolution_note: Optional[str] = None):
         """Mark event as resolved."""
         self.SeStatus = "resolved"
@@ -52,7 +51,7 @@ class SystemEvent(BaseEntity):
 @dataclass
 class ErrorLog(BaseEntity):
     """Error logging entity matching DDL."""
-    
+
     ElKey: Optional[int] = None
     ElErrorId: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
     ElErrorType: ErrorType = ErrorType.SYSTEM_ERROR
@@ -63,7 +62,9 @@ class ErrorLog(BaseEntity):
     ElErrorData: Optional[Dict[str, Any]] = None
     ElContext: Optional[Dict[str, Any]] = None
     ElOccurrenceCount: int = 1
-    ElFirstOccurredAt: Optional[datetime] = field(default_factory=lambda: datetime.now(timezone.utc))
+    ElFirstOccurredAt: Optional[datetime] = field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
     ElLastOccurredAt: Optional[datetime] = field(default_factory=lambda: datetime.now(timezone.utc))
     ElIsResolved: bool = False
     ElResolvedAt: Optional[datetime] = None
@@ -109,7 +110,11 @@ class SystemConfig(BaseEntity):
         """Get configuration value with proper type casting."""
         if self.ScConfigType == "number":
             try:
-                return float(self.ScConfigValue) if "." in self.ScConfigValue else int(self.ScConfigValue)
+                return (
+                    float(self.ScConfigValue)
+                    if "." in self.ScConfigValue
+                    else int(self.ScConfigValue)
+                )
             except ValueError:
                 return 0
         elif self.ScConfigType == "boolean":
@@ -135,7 +140,7 @@ class SystemConfig(BaseEntity):
         """Check if configuration value is valid based on validation rule."""
         if not self.ScValidationRule:
             return True
-        
+
         try:
             # Simple validation patterns
             if self.ScValidationRule.startswith("regex:"):
@@ -143,14 +148,14 @@ class SystemConfig(BaseEntity):
                 return bool(re.match(pattern, self.ScConfigValue))
             elif self.ScValidationRule.startswith("range:"):
                 # Format: range:min,max
-                range_parts = self.ScValidationRule[6:].split(',')
+                range_parts = self.ScValidationRule[6:].split(",")
                 if len(range_parts) == 2:
                     min_val, max_val = float(range_parts[0]), float(range_parts[1])
                     value = float(self.ScConfigValue)
                     return min_val <= value <= max_val
         except Exception:
             pass
-        
+
         return True
 
 
@@ -174,7 +179,11 @@ class SystemConfig(BaseEntity):
         """Get configuration value with proper type casting."""
         if self.ScConfigType == "float":
             try:
-                return float(self.ScConfigValue) if "." in self.ScConfigValue else int(self.ScConfigValue)
+                return (
+                    float(self.ScConfigValue)
+                    if "." in self.ScConfigValue
+                    else int(self.ScConfigValue)
+                )
             except ValueError:
                 return 0
         elif self.ScConfigType == "int":
@@ -205,7 +214,7 @@ class SystemConfig(BaseEntity):
         """Check if configuration value is valid based on validation rule."""
         if not self.ScValidationRule:
             return True
-        
+
         try:
             # Simple validation patterns
             if self.ScValidationRule.startswith("regex:"):
@@ -213,15 +222,17 @@ class SystemConfig(BaseEntity):
                 return bool(re.match(pattern, self.ScConfigValue))
             elif self.ScValidationRule.startswith("range:"):
                 # Format: range:min,max
-                range_parts = self.ScValidationRule[6:].split(',')
+                range_parts = self.ScValidationRule[6:].split(",")
                 if len(range_parts) == 2:
                     min_val, max_val = float(range_parts[0]), float(range_parts[1])
                     value = float(self.ScConfigValue)
                     return min_val <= value <= max_val
         except Exception:
             pass
-        
+
         return True
+
+
 @dataclass
 class SystemConfig(BaseEntity):
     """System configuration entry matching DDL."""
@@ -242,7 +253,11 @@ class SystemConfig(BaseEntity):
         """Get configuration value with proper type casting."""
         if self.ScConfigType == "number":
             try:
-                return float(self.ScConfigValue) if "." in self.ScConfigValue else int(self.ScConfigValue)
+                return (
+                    float(self.ScConfigValue)
+                    if "." in self.ScConfigValue
+                    else int(self.ScConfigValue)
+                )
             except ValueError:
                 return 0
         elif self.ScConfigType == "boolean":
@@ -268,7 +283,7 @@ class SystemConfig(BaseEntity):
         """Check if configuration value is valid based on validation rule."""
         if not self.ScValidationRule:
             return True
-        
+
         try:
             # Simple validation patterns
             if self.ScValidationRule.startswith("regex:"):
@@ -276,21 +291,16 @@ class SystemConfig(BaseEntity):
                 return bool(re.match(pattern, self.ScConfigValue))
             elif self.ScValidationRule.startswith("range:"):
                 # Format: range:min,max
-                range_parts = self.ScValidationRule[6:].split(',')
+                range_parts = self.ScValidationRule[6:].split(",")
                 if len(range_parts) == 2:
                     min_val, max_val = float(range_parts[0]), float(range_parts[1])
                     value = float(self.ScConfigValue)
                     return min_val <= value <= max_val
         except Exception:
             pass
-        
+
         return True
 
 
 # Export all system classes
-__all__ = [
-    'SystemEvent',
-    'ErrorLog', 
-    'SystemConfig'
-]
-
+__all__ = ["SystemEvent", "ErrorLog", "SystemConfig"]

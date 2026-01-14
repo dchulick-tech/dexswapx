@@ -1,0 +1,68 @@
+        # print(f"🔍 DEBUG: Executing preselect SQL: {pre_sql}")
+        # print(f"🔍 DEBUG: Parameters: provider={provider}, batch_size={batch_size}")
+        
+        try:
+            pre = self.executor.execute_query(pre_sql, (provider, int(batch_size)))
+            rows = pre.rows or []
+            # print(f"🔍 DEBUG: Preselect returned {len(rows)} rows")
+            
+            if not rows:
+                print(f"🔍 DEBUG: No rows found - returning empty list")
+                return []
+            
+            # Debug first few rows
+            # for i, row in enumerate(rows[:3]):
+            #    print(f"🔍 DEBUG: Row {i}: {dict(row)}")
+            
+            wps_keys = [int(r["WpsKey"]) if isinstance(r, dict) else int(r[0]) for r in rows]
+            # print(f"🔍 DEBUG: Extracted WPS keys: {wps_keys[:5]}...")  # Show first 5
+            
+            if not wps_keys:
+                print(f"❌ DEBUG: No WPS keys extracted")
+                return []
+            
+            placeholders = ",".join(["%s"] * len(wps_keys))
+            
+            # 2) Debug update query - MAKE SURE slot_id is converted to int
+            upd_sql = f"""
+                UPDATE WalletProcessingState
+                SET WpsAssignedWorkerId = %s,
+                    WpsAssignedSlot = %s,
+                    WpsAssignedAt = NOW(),
+                    WpsSlotHeartbeat = NOW(),
+                    WpsSlotLeaseExpiry = DATE_ADD(NOW(), INTERVAL 30 MINUTE)
+                WHERE WpsKey IN ({placeholders})
+                  AND WpsStatus = 'pending'
+                  AND (WpsAssignedWorkerId IS NULL OR WpsSlotLeaseExpiry < NOW())
+            """
+            
+            # CRITICAL: Ensure slot_id is properly converted to int
+            slot_id_int = int(slot_id)
+            update_params = (worker_id, slot_id_int, *wps_keys)
+            
+            # print(f"🔍 DEBUG: Executing update SQL with {len(wps_keys)} keys")
+            # print(f"🔍 DEBUG: Update SQL: {upd_sql}")
+            # print(f"🔍 DEBUG: Update parameters: worker_id={worker_id}, slot_id={slot_id_int} (type: {type(slot_id_int)}), keys={wps_keys}")
+            
+            try:
+                update_result = self.executor.execute_non_query(upd_sql, update_params)
+                # print(f"🔍 DEBUG: Update affected {update_result} rows")
+                
+                if update_result == 0:
+                    # print(f"❌ DEBUG: Update affected 0 rows - checking current state of these keys")
+                    # Debug: Check current state of these keys
+                    check_sql = f"""
+                        SELECT WpsKey, WpsAssignedWorkerId, WpsAssignedSlot, WpsProvider, WpsStatus
+                        FROM WalletProcessingState 
+                        WHERE WpsKey IN ({placeholders})
+                    """
+                    check_result = self.executor.execute_query(check_sql, wps_keys)
+                    # print(f"🔍 DEBUG: Current state of keys:")
+                    for check_row in (check_result.rows or [])[:3]:
+                        print(f"🔍 DEBUG:   Key {check_row['WpsKey']}: WorkerId={check_row['WpsAssignedWorkerId']}, Slot={check_row['WpsAssignedSlot']}, Provider={check_row['WpsProvider']}, Status={check_row['WpsStatus']}")
+                    return []
+                    
+            except Exception as update_error:
+                print(f"❌ DEBUG: Update failed: {update_error}")
+                return []
+            

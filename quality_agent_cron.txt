@@ -1,0 +1,10 @@
+# DexSwapX Quality Agent Schedule
+
+# Hourly monitoring (every hour)
+0 * * * * cd ~/Wing/Sonic/Dex && python3 src/quality_agent.py >> quality_agent.log 2>&1
+
+# Daily full report (9 AM)
+0 9 * * * cd ~/Wing/Sonic/Dex && python3 src/quality_agent.py --min-score 7.0 >> daily_quality.log 2>&1
+
+# Weekly deep analysis (Monday 9 AM)
+0 9 * * 1 cd ~/Wing/Sonic/Dex && python3 src/quality_agent.py --min-score 8.0 >> weekly_quality.log 2>&1

@@ -16,11 +16,11 @@ License: MIT
 """
 from __future__ import annotations
 
-import os
 import json
 import logging
-from typing import Optional, Any, Dict
+import os
 from dataclasses import dataclass
+from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
 try:
@@ -29,7 +29,8 @@ try:
 except ImportError:
     pymysql = None
 
-from dotenv import load_dotenv, find_dotenv
+from dotenv import find_dotenv, load_dotenv
+
 from dexswapx.database.exceptions import ConfigurationError
 
 # Load environment variables from .env file
@@ -37,12 +38,14 @@ load_dotenv(find_dotenv(), override=True)
 
 logger = logging.getLogger(__name__)
 
+
 # -----------------------------------------------------------------------------
 # Low-level DB Config (host, port, creds, pool params)
 # -----------------------------------------------------------------------------
 @dataclass
 class DatabaseConfig:
     """Database configuration container with validation."""
+
     host: str
     port: int
     user: str
@@ -55,7 +58,7 @@ class DatabaseConfig:
     query_timeout: float = 30.0
     retry_attempts: int = 3
     autocommit: bool = True
-    charset: str = 'utf8mb4'
+    charset: str = "utf8mb4"
 
     def __post_init__(self):
         self.validate()
@@ -141,7 +144,7 @@ class DatabaseConfig:
 # -----------------------------------------------------------------------------
 class ConfigManager:
     """Configuration manager that reads from SystemConfig table and environment."""
-    
+
     REQUIRED_KEYS = [
         "ENVIRONMENT",
         "DEBUG",
@@ -161,13 +164,13 @@ class ConfigManager:
         # Initialize database config from environment first
         self.db_config = DatabaseConfig.from_environment()
         self.env = os.environ
-        
+
         # Initialize system config by direct database connection
         # This avoids circular imports with factory.py
         self.system_config = {}
         self._connection = None
         self._load_system_config_direct()
-        
+
         self._active_runner_cached: Optional[str] = None
 
     def _get_direct_connection(self):
@@ -175,7 +178,7 @@ class ConfigManager:
         if pymysql is None:
             logger.warning("PyMySQL not available, using environment config only")
             return None
-            
+
         if self._connection is None or not self._connection.open:
             try:
                 self._connection = pymysql.connect(
@@ -186,13 +189,13 @@ class ConfigManager:
                     database=self.db_config.database,
                     charset=self.db_config.charset,
                     cursorclass=pymysql.cursors.DictCursor,
-                    autocommit=True
+                    autocommit=True,
                 )
                 logger.debug("Direct database connection established for configuration")
             except Exception as e:
                 logger.warning(f"Could not connect to database for configuration: {e}")
                 self._connection = None
-        
+
         return self._connection
 
     def _load_system_config_direct(self):
@@ -208,16 +211,18 @@ class ConfigManager:
                 cursor.execute("SELECT ScConfigKey, ScConfigValue FROM SystemConfig")
                 rows = cursor.fetchall()
                 logger.info(f"Loaded ROWS {len(rows)}")
-                
+
                 self.system_config = {}
                 for row in rows:
-                    key = row['ScConfigKey']
-                    value = row['ScConfigValue']
+                    key = row["ScConfigKey"]
+                    value = row["ScConfigValue"]
                     self.system_config[key] = value
                     # logger.info(f"Loaded ROWS {key} {value}")
-                
-                logger.info(f"Loaded {len(self.system_config)} configuration entries from SystemConfig")
-                
+
+                logger.info(
+                    f"Loaded {len(self.system_config)} configuration entries from SystemConfig"
+                )
+
         except Exception as e:
             logger.error(f"Failed to load SystemConfig: {e}")
             self.system_config = {}
@@ -225,7 +230,7 @@ class ConfigManager:
     def reload(self) -> None:
         """Re-fetch SystemConfig from the database into the in-memory cache."""
         self._load_system_config_direct()
-        
+
     @classmethod
     def set_active_runner(cls, name: Optional[str]) -> None:
         n = (name or "").strip()
@@ -244,12 +249,12 @@ class ConfigManager:
         # Check SystemConfig first (database)
         if key in self.system_config:
             return self.system_config[key]
-        
+
         # Check environment (uppercase)
         env_key = key.upper()
         if env_key in self.env:
             return self.env[env_key]
-        
+
         return default
 
     def get_int(self, key: str, default: Optional[int] = None) -> Optional[int]:
@@ -257,11 +262,13 @@ class ConfigManager:
         value = self.get(key, default)
         if value is None:
             return default
-            
+
         try:
             return int(value)
         except (ValueError, TypeError):
-            logger.warning(f"Could not convert config '{key}={value}' to int, using default: {default}")
+            logger.warning(
+                f"Could not convert config '{key}={value}' to int, using default: {default}"
+            )
             return default
 
     def get_bool(self, key: str, default: bool = False) -> bool:
@@ -276,18 +283,20 @@ class ConfigManager:
         value = self.get(key, default)
         if value is None:
             return default
-            
+
         try:
             return float(value)
         except (ValueError, TypeError):
-            logger.warning(f"Could not convert config '{key}={value}' to float, using default: {default}")
+            logger.warning(
+                f"Could not convert config '{key}={value}' to float, using default: {default}"
+            )
             return default
 
     def get_string(self, key: str, default: Optional[str] = None) -> Optional[str]:
         """Get string configuration value."""
         value = self.get(key, default)
         return str(value) if value is not None else default
-    
+
     def set(self, key: str, value: str):
         """Set configuration value (in memory only)."""
         self.system_config[key] = value
@@ -314,11 +323,13 @@ class ConfigManager:
 ConfigurationManager = ConfigManager
 _config_manager_instance: Optional[ConfigManager] = None
 
+
 def get_config_manager() -> ConfigurationManager:
     global _config_manager_instance
     if _config_manager_instance is None:
         _config_manager_instance = ConfigurationManager()
     return _config_manager_instance
+
 
 def reset_config_manager() -> None:
     """Drop the cached ConfigManager so the next call builds a fresh one."""

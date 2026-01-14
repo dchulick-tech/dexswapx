@@ -32,11 +32,11 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 
+from dexswapx.api.adapters.alchemy import AlchemyAdapter
 from dexswapx.api.adapters.dexscreener import DexscreenerAdapter  # if module exists
+from dexswapx.api.adapters.etherscan import EtherscanAdapter
 from dexswapx.api.adapters.livecoinwatch import LiveCoinWatchAdapter
 from dexswapx.api.adapters.nownodes import NowNodesAdapter
-from dexswapx.api.adapters.alchemy import AlchemyAdapter
-from dexswapx.api.adapters.etherscan import EtherscanAdapter
 from dexswapx.api.facade import ApiFacade
 
 try:
@@ -45,14 +45,17 @@ except Exception:  # pragma: no cover
     aiohttp = None
 
 
-# --------------------------- Public helpers for tests ---------------------------
+# --------------------------- Public helpers for tests -------------------
+
 
 class _TTLCache:
     """TTL cache with capacity (seconds-based)."""
+
     def __init__(self, ttl: float, capacity: int = 256, get_config=None):
         self._ttl = float(ttl)
         self._cap = int(capacity)
-        self._store: Dict[Any, Tuple[float, Any]] = {}  # key -> (expires_at, value)
+        # key -> (expires_at, value)
+        self._store: Dict[Any, Tuple[float, Any]] = {}
         self._order: List[Any] = []
 
     def get(self, key: Any, default: Any = None):
@@ -119,7 +122,8 @@ def _chunk_ranges(start: int, stop: int, size: int) -> Iterable[Tuple[int, int]]
         a = b + 1
 
 
-# --------------------------- Small DTO & config shim ---------------------------
+# --------------------------- Small DTO & config shim --------------------
+
 
 @dataclass
 class APIResponse:
@@ -135,6 +139,7 @@ class _ConfigShim:
     Minimal config surface; supports .get()/.set() used by tests.
     Reads env var by exact key if not in store.
     """
+
     def __init__(self, seed: Optional[Dict[str, Any]] = None):
         self._store = dict(seed or {})
 
@@ -168,14 +173,16 @@ class _ConfigShim:
         return v in {"1", "true", "yes", "y", "on"}
 
 
-# ------------------------------ Helper: await-if-needed ------------------------------
+# ------------------------------ Helper: await-if-needed -----------------
+
 
 async def _await_if_needed(x):
     """Await coroutines/awaitables; pass-through for plain values."""
     return await x if inspect.isawaitable(x) else x
 
 
-# ------------------------------------ API Manager ------------------------------------
+# ------------------------------------ API Manager -----------------------
+
 
 class APIManager:
     """
@@ -184,47 +191,50 @@ class APIManager:
 
     def __init__(self, config_manager: Optional[_ConfigShim] = None, get_config=None):
         import logging
-        self.logger = logging.getLogger(__name__)        
-        
+
+        self.logger = logging.getLogger(__name__)
+
         def _cfg(k, default=None):
             if get_config is None:
                 return default
             v = get_config(k, default)
             return v if v is not None else default
-        
-        timeout  = float(_cfg("fw_rpc_timeout_ms", 10.0))
-        
+
+        timeout = float(_cfg("fw_rpc_timeout_ms", 10.0))
+
         # DexScreener (read new/old keys)
         dex_base = _cfg("dex_api_base_url", "https://api.dexscreener.com")
-        dex_key  = _cfg("dex_api_key", None)
-        
+        dex_key = _cfg("dex_api_key", None)
+
         # LiveCoinWatch
         lcw_base = _cfg("lcw_api_base_url", "https://api.livecoinwatch.com")
-        lcw_key  = _cfg("lcw_api_key", "")
+        lcw_key = _cfg("lcw_api_key", "")
 
         # NowNodes RPC (primary RPC)
-        nn_base  = _cfg("nn_api_base_url", "https://ftm-sonic.nownodes.io")
-        nn_key   = _cfg("nn_api_key", "")
+        nn_base = _cfg("nn_api_base_url", "https://ftm-sonic.nownodes.io")
+        nn_key = _cfg("nn_api_key", "")
 
         # Alchemy RPC (fallback RPC)
-        ay_base  = _cfg("ay_api_base_url", "https://sonic-mainnet.g.alchemy.com/v2")
-        ay_key   = _cfg("ay_api_key", "")
-        
+        ay_base = _cfg("ay_api_base_url", "https://sonic-mainnet.g.alchemy.com/v2")
+        ay_key = _cfg("ay_api_key", "")
+
         et_base = _cfg("et_api_base_url", "https://api.etherscan.io/v2/api")
-        et_key  = _cfg("et_api_key", "")
-        et_cid  = _cfg("gb_chain_number", "146")    
-        
+        et_key = _cfg("et_api_key", "")
+        et_cid = _cfg("gb_chain_number", "146")
+
         # Build adapters that we actually have creds/urls for
         adapters = {}
-        
+
         if DexscreenerAdapter and dex_base:
             try:
                 adapters["dexscreener"] = DexscreenerAdapter.from_http(
                     base_url=dex_base, api_key=dex_key, timeout_s=timeout
                 )
             except Exception as e:
-                self.logger.warning("DexscreenerAdapter unavailable: %s", e)  # ✅ Changed from self._log
-        
+                self.logger.warning(
+                    "DexscreenerAdapter unavailable: %s", e
+                )  # ✅ Changed from self._log
+
         # LiveCoinWatch (optional)
         if LiveCoinWatchAdapter and lcw_base is not None:
             try:
@@ -232,8 +242,10 @@ class APIManager:
                     base_url=lcw_base, api_key=lcw_key, timeout_s=timeout
                 )
             except Exception as e:
-                self.logger.warning("LiveCoinWatchAdapter unavailable: %s", e)  # ✅ Changed from self._log
-                
+                self.logger.warning(
+                    "LiveCoinWatchAdapter unavailable: %s", e
+                )  # ✅ Changed from self._log
+
         # NowNodesAdapter (optional)
         if NowNodesAdapter and nn_base is not None:
             try:
@@ -241,9 +253,10 @@ class APIManager:
                     base_url=nn_base, api_key=nn_key, timeout_s=timeout
                 )
             except Exception as e:
-                self.logger.warning("NowNodesAdapter unavailable: %s", e)  # ✅ Changed from self._log
+                self.logger.warning(
+                    "NowNodesAdapter unavailable: %s", e
+                )  # ✅ Changed from self._log
 
-            
         # AlchemyAdapter (optional)
         if AlchemyAdapter and ay_base is not None:
             try:
@@ -252,10 +265,11 @@ class APIManager:
                 )
             except Exception as e:
                 self.logger.warning("AlchemyAdapter unavailable: %s", e)
-                
+
         try:
             if et_base and et_key:
                 from dexswapx.api.adapters.etherscan import EtherscanAdapter
+
                 es = EtherscanAdapter.from_http(base_url=et_base, api_key=et_key)
                 adapters["etherscan"] = es  # lowercased key
                 self.logger.info("Etherscan adapter attached (et_api_base_url)")
@@ -263,17 +277,19 @@ class APIManager:
         except Exception:
             self.logger.exception("Failed to initialize EtherscanAdapter")
 
-            
         # Facade (uses config routes/ttls internally)
-        self.facade = ApiFacade(adapters=adapters, get_config=_cfg) 
-    # --------------------------- lifecycle / sessions ---------------------------
+        self.facade = ApiFacade(adapters=adapters, get_config=_cfg)
+
+    # --------------------------- lifecycle / sessions -----------------------
 
     async def _get_session(self) -> "aiohttp.ClientSession":
         if aiohttp is None:  # pragma: no cover
             raise RuntimeError("aiohttp is not available in this runtime")
         if self._session is None or self._session.closed:
             timeout = aiohttp.ClientTimeout(total=self.nn_timeout_s)
-            connector = aiohttp.TCPConnector(limit=0, limit_per_host=max(self.nn_max_concurrency * 2, 20))
+            connector = aiohttp.TCPConnector(
+                limit=0, limit_per_host=max(self.nn_max_concurrency * 2, 20)
+            )
             self._session = aiohttp.ClientSession(timeout=timeout, connector=connector)
         return self._session
 
@@ -330,7 +346,9 @@ class APIManager:
         if not sem:
             sem = asyncio.Semaphore(self.per_worker_concurrency)
             self.worker_semaphores[worker_id] = sem
-            self.logger.debug("🔒 semaphore for %s (limit=%d)", worker_id, self.per_worker_concurrency)
+            self.logger.debug(
+                "🔒 semaphore for %s (limit=%d)", worker_id, self.per_worker_concurrency
+            )
         return sem
 
     async def close_worker_sessions(self) -> None:
@@ -382,7 +400,9 @@ class APIManager:
             hdrs["x-api-key"] = self.nn_api_key
         return hdrs
 
-    async def _dexscreener_get(self, path: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    async def _dexscreener_get(
+        self, path: str, params: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
         await self._await_rate_slot("dexscreener")
         session = await _await_if_needed(self._get_session())
         url = self.dex_api_base_url.rstrip("/") + path
@@ -410,7 +430,9 @@ class APIManager:
                 return cached
 
         session = await _await_if_needed(self._get_session())
-        url = self.lcw_api_base_url.rstrip("/") + (endpoint if endpoint.startswith("/") else f"/{endpoint}")
+        url = self.lcw_api_base_url.rstrip("/") + (
+            endpoint if endpoint.startswith("/") else f"/{endpoint}"
+        )
         headers = {"content-type": "application/json", "x-api-key": self.lcw_api_key}
 
         max_retries = max(1, int(self.lcw_max_retries))
@@ -429,16 +451,26 @@ class APIManager:
                     if resp.status == 429 or 500 <= resp.status < 600:
                         if attempt == max_retries:
                             body = await resp.text()
-                            raise RuntimeError(f"LCW failed [{resp.status}] after {max_retries} retries: {body}")
+                            raise RuntimeError(
+                                f"LCW failed [{resp.status}] after {max_retries} retries: {body}"
+                            )
                         ra = resp.headers.get("Retry-After")
                         try:
-                            wait = float(ra) if ra is not None else self.lcw_backoff_base * (2 ** (attempt - 1))
+                            wait = (
+                                float(ra)
+                                if ra is not None
+                                else self.lcw_backoff_base * (2 ** (attempt - 1))
+                            )
                         except Exception:
                             wait = self.lcw_backoff_base * (2 ** (attempt - 1))
                         wait += self.lcw_backoff_jitter
                         self.logger.warning(
                             "⏳ LCW %s -> %s; backoff %.2fs (attempt %d/%d)",
-                            endpoint, resp.status, wait, attempt, max_retries,
+                            endpoint,
+                            resp.status,
+                            wait,
+                            attempt,
+                            max_retries,
                         )
                         await asyncio.sleep(wait)
                         continue
@@ -457,7 +489,7 @@ class APIManager:
                 )
         return {}
 
-    # ---------------------- Convenience adapter-like calls ----------------------
+    # ---------------------- Convenience adapter-like calls ------------------
 
     async def get_dexscreener_pools(self, token_address: str) -> List[Dict[str, Any]]:
         data = await self._dexscreener_get(f"/latest/dex/tokens/{token_address}")
@@ -467,7 +499,15 @@ class APIManager:
         return await self._dexscreener_get("/latest/dex/search", params={"q": q})
 
     async def get_lcw_coin(self, code: str) -> Optional[Dict[str, Any]]:
-        payload = {"currency": "USD", "codes": [code], "sort": "rank", "order": "ascending", "offset": 0, "limit": 1, "meta": True}
+        payload = {
+            "currency": "USD",
+            "codes": [code],
+            "sort": "rank",
+            "order": "ascending",
+            "offset": 0,
+            "limit": 1,
+            "meta": True,
+        }
         data = await self._lcw_post("/v3/coins/list", payload)
         if isinstance(data, list) and data:
             return data[0]
@@ -477,8 +517,15 @@ class APIManager:
         payload = {"currency": "USD", "code": code, "meta": True, "tokenId": None}
         return await self._lcw_post("/v3/coins/single", payload)
 
-    async def get_lcw_contract(self, *, address: str, platform: str = "SONIC", currency: str = "USD", meta: bool = True) -> Optional[Dict[str, Any]]:
-        payload = {"currency": currency, "platform": (platform or "SONIC").upper(), "address": address, "meta": bool(meta)}
+    async def get_lcw_contract(
+        self, *, address: str, platform: str = "SONIC", currency: str = "USD", meta: bool = True
+    ) -> Optional[Dict[str, Any]]:
+        payload = {
+            "currency": currency,
+            "platform": (platform or "SONIC").upper(),
+            "address": address,
+            "meta": bool(meta),
+        }
         data = await self._lcw_post("/coins/contract", payload)
         if not isinstance(data, dict):
             raise RuntimeError("LCW contract lookup returned non-object")
@@ -493,9 +540,12 @@ class APIManager:
 
     # ----------------------------- JSON-RPC core -----------------------------
 
-    async def _request_with_retries(self, *, service: str, url: str, payload: Dict[str, Any], rpc_method: str) -> APIResponse:
+    async def _request_with_retries(
+        self, *, service: str, url: str, payload: Dict[str, Any], rpc_method: str
+    ) -> APIResponse:
         try:
-            sess = await _await_if_needed(self._get_session())  # <-- fetch ONCE
+            # <-- fetch ONCE
+            sess = await _await_if_needed(self._get_session())
         except Exception:
             # if tests monkeypatch _get_session, still let it flow
             sess = await _await_if_needed(self._get_session())
@@ -513,7 +563,9 @@ class APIManager:
                         if 200 <= status < 300:
                             try:
                                 data = await resp.json()
-                                return APIResponse(data=data, is_success=True, status_code=status, headers=headers)
+                                return APIResponse(
+                                    data=data, is_success=True, status_code=status, headers=headers
+                                )
                             except Exception as e:
                                 return APIResponse(
                                     data={"raw_text": text_body},
@@ -544,9 +596,13 @@ class APIManager:
 
         return APIResponse(data={}, is_success=False, error="Max retries exceeded", status_code=500)
 
-
     async def _nn_rpc(self, method: str, params: List[Any]) -> APIResponse:
-        payload = {"jsonrpc": "2.0", "method": method, "params": params, "id": int(time.time() * 1000)}
+        payload = {
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+            "id": int(time.time() * 1000),
+        }
         if self._cache_nn:
             try:
                 body = json.dumps(params, sort_keys=True, default=str)
@@ -556,11 +612,15 @@ class APIManager:
             cached = self._cache_nn.get(key)
             if cached is not None:
                 return cached
-            resp = await self._request_with_retries(service="nownodes", url=self.nn_api_base_url, payload=payload, rpc_method=method)
+            resp = await self._request_with_retries(
+                service="nownodes", url=self.nn_api_base_url, payload=payload, rpc_method=method
+            )
             if resp.is_success:
                 self._cache_nn.set(key, resp)
             return resp
-        return await self._request_with_retries(service="nownodes", url=self.nn_api_base_url, payload=payload, rpc_method=method)
+        return await self._request_with_retries(
+            service="nownodes", url=self.nn_api_base_url, payload=payload, rpc_method=method
+        )
 
     async def eth_call_rpc(self, method: str, params: List[Any]) -> Optional[Dict[str, Any]]:
         resp = await self._nn_rpc(method, params)
@@ -594,7 +654,12 @@ class APIManager:
             await self._await_rate_slot("nownodes")
             async with self._global_sem:
                 sess = await _await_if_needed(self._get_session())
-                payload = {"jsonrpc": "2.0", "method": "eth_blockNumber", "params": [], "id": int(time.time() * 1000)}
+                payload = {
+                    "jsonrpc": "2.0",
+                    "method": "eth_blockNumber",
+                    "params": [],
+                    "id": int(time.time() * 1000),
+                }
                 req_cm = sess.post(self.nn_api_base_url, json=payload, headers=self._nn_headers())
                 req_cm = await _await_if_needed(req_cm)
                 async with req_cm as r:
@@ -624,12 +689,14 @@ class APIManager:
         """
         payload = []
         for i, bn in enumerate(blocks or []):
-            payload.append({
-                "jsonrpc": "2.0",
-                "id": i + 1,
-                "method": "eth_getBlockByNumber",
-                "params": [f"0x{int(bn):x}", bool(include_txs)],
-            })
+            payload.append(
+                {
+                    "jsonrpc": "2.0",
+                    "id": i + 1,
+                    "method": "eth_getBlockByNumber",
+                    "params": [f"0x{int(bn):x}", bool(include_txs)],
+                }
+            )
         return payload
 
     async def call_batch(self, provider: str, batch_payload: list[dict]) -> list[dict]:
@@ -641,14 +708,14 @@ class APIManager:
         ad = getattr(self.facade, prov, None) or self.facade.get(prov)
         if not ad:
             return []
-    
+
         # Prefer native adapter batch_call if present
         if hasattr(ad, "batch_call"):
             try:
                 return await ad.batch_call(batch_payload)
             except Exception:
                 return []
-    
+
         # Fallback: per-item loop using adapter.call (slower, but safe)
         out: list[dict] = []
         for item in batch_payload or []:
@@ -678,13 +745,21 @@ class APIManager:
         timeout: Optional[float] = None,
     ) -> Dict[str, Any]:
         # Build filter
-        flt: Dict[str, Any] = {"fromBlock": f"0x{int(from_block):x}", "toBlock": f"0x{int(to_block):x}"}
+        flt: Dict[str, Any] = {
+            "fromBlock": f"0x{int(from_block):x}",
+            "toBlock": f"0x{int(to_block):x}",
+        }
         if address:
             flt["address"] = address
         if topics is not None:
             flt["topics"] = topics
 
-        payload = {"jsonrpc": "2.0", "method": "eth_getLogs", "params": [flt], "id": int(time.time() * 1000)}
+        payload = {
+            "jsonrpc": "2.0",
+            "method": "eth_getLogs",
+            "params": [flt],
+            "id": int(time.time() * 1000),
+        }
         session = await _await_if_needed(self.get_worker_session(worker_id))
         sem = self.get_worker_semaphore(worker_id)
         total_timeout = float(self.nn_timeout_s if timeout is None else timeout)
@@ -695,7 +770,13 @@ class APIManager:
         s["requests_by_worker"][worker_id] = int(s["requests_by_worker"].get(worker_id, 0)) + 1
         self._worker_req_counts[worker_id] = int(self._worker_req_counts.get(worker_id, 0)) + 1
 
-        self.logger.debug("🛰️ [w=%s] eth_getLogs %s %s→%s", worker_id, flt.get("address"), flt["fromBlock"], flt["toBlock"])
+        self.logger.debug(
+            "🛰️ [w=%s] eth_getLogs %s %s→%s",
+            worker_id,
+            flt.get("address"),
+            flt["fromBlock"],
+            flt["toBlock"],
+        )
 
         t0 = time.perf_counter()
         try:
@@ -706,14 +787,24 @@ class APIManager:
             async with sem:
                 waited_ms = (time.perf_counter() - t_wait) * 1000.0
                 if waited_ms > self._warn_sem_wait_ms:
-                    self.logger.warning("⏳ Worker %s waited %.0f ms for semaphore (limit=%d)", worker_id, waited_ms, self.per_worker_concurrency)
+                    self.logger.warning(
+                        "⏳ Worker %s waited %.0f ms for semaphore (limit=%d)",
+                        worker_id,
+                        waited_ms,
+                        self.per_worker_concurrency,
+                    )
 
                 # request (support coroutine-returning .post())
                 if aiohttp is not None:
                     http_timeout = aiohttp.ClientTimeout(total=total_timeout)
                 else:  # pragma: no cover
                     http_timeout = None
-                req_cm = session.post(self.nn_api_base_url, json=payload, headers=self._nn_headers(), timeout=http_timeout)
+                req_cm = session.post(
+                    self.nn_api_base_url,
+                    json=payload,
+                    headers=self._nn_headers(),
+                    timeout=http_timeout,
+                )
                 req_cm = await _await_if_needed(req_cm)
                 async with req_cm as resp:
                     status = resp.status
@@ -729,35 +820,91 @@ class APIManager:
                         try:
                             body = await resp.json(content_type=None)
                         except Exception:
-                            self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
-                            return {"ok": False, "status": status, "data": None, "error": f"json_parse_error: {text_body[:600]}", "retry_after": retry_after}
+                            self._worker_stats["errors_by_worker"][worker_id] = (
+                                int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+                            )
+                            return {
+                                "ok": False,
+                                "status": status,
+                                "data": None,
+                                "error": f"json_parse_error: {text_body[:600]}",
+                                "retry_after": retry_after,
+                            }
 
                         if isinstance(body, dict) and body.get("error"):
                             err = body["error"]
                             msg = f"{err.get('code')}: {err.get('message')}"
-                            self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
-                            return {"ok": False, "status": status, "data": None, "error": msg, "retry_after": retry_after}
+                            self._worker_stats["errors_by_worker"][worker_id] = (
+                                int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+                            )
+                            return {
+                                "ok": False,
+                                "status": status,
+                                "data": None,
+                                "error": msg,
+                                "retry_after": retry_after,
+                            }
 
                         result = (body or {}).get("result")
                         if result is None:
-                            return {"ok": True, "status": status, "data": [], "error": None, "retry_after": None}
+                            return {
+                                "ok": True,
+                                "status": status,
+                                "data": [],
+                                "error": None,
+                                "retry_after": None,
+                            }
                         if isinstance(result, list):
-                            return {"ok": True, "status": status, "data": result, "error": None, "retry_after": None}
+                            return {
+                                "ok": True,
+                                "status": status,
+                                "data": result,
+                                "error": None,
+                                "retry_after": None,
+                            }
 
-                        self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
-                        return {"ok": False, "status": status, "data": None, "error": f"unexpected_result_type:{type(result).__name__}", "retry_after": retry_after}
+                        self._worker_stats["errors_by_worker"][worker_id] = (
+                            int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+                        )
+                        return {
+                            "ok": False,
+                            "status": status,
+                            "data": None,
+                            "error": f"unexpected_result_type:{type(result).__name__}",
+                            "retry_after": retry_after,
+                        }
 
-                    self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
-                    return {"ok": False, "status": status, "data": None, "error": text_body[:600] or f"http_{status}", "retry_after": retry_after}
+                    self._worker_stats["errors_by_worker"][worker_id] = (
+                        int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+                    )
+                    return {
+                        "ok": False,
+                        "status": status,
+                        "data": None,
+                        "error": text_body[:600] or f"http_{status}",
+                        "retry_after": retry_after,
+                    }
 
         except asyncio.TimeoutError:
-            self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
-            return {"ok": False, "status": 408, "data": None, "error": "timeout", "retry_after": None}
+            self._worker_stats["errors_by_worker"][worker_id] = (
+                int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+            )
+            return {
+                "ok": False,
+                "status": 408,
+                "data": None,
+                "error": "timeout",
+                "retry_after": None,
+            }
         except asyncio.CancelledError:  # pragma: no cover
-            self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+            self._worker_stats["errors_by_worker"][worker_id] = (
+                int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+            )
             raise
         except Exception as e:
-            self._worker_stats["errors_by_worker"][worker_id] = int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+            self._worker_stats["errors_by_worker"][worker_id] = (
+                int(self._worker_stats["errors_by_worker"].get(worker_id, 0)) + 1
+            )
             self.logger.warning("🌐 get_nownodes_logs_worker exception: %s", e)
             return {"ok": False, "status": 520, "data": None, "error": str(e), "retry_after": None}
         finally:
@@ -783,9 +930,11 @@ class APIManager:
             timeout=timeout,
         )
 
-    # ----------------------------- Explorer & 4byte -----------------------------
+    # ----------------------------- Explorer & 4byte -------------------------
 
-    async def fetch_contract_abi_from_explorer(self, address: str) -> tuple[Optional[str], bool, str]:
+    async def fetch_contract_abi_from_explorer(
+        self, address: str
+    ) -> tuple[Optional[str], bool, str]:
         base = (self.cfg.get("et_base_url") or "").rstrip("/")
         api_key = self.cfg.get("et_api_key") or ""
         gb_chain_number = str(self.cfg.get("gb_chain_number") or "").strip()
@@ -822,12 +971,17 @@ class APIManager:
             return (json.dumps(result), True, "explorer")
         return (None, False, "explorer")
 
-    async def fetch_signature_from_4byte(self, topic0: str) -> tuple[Optional[str], Optional[List[str]]]:
+    async def fetch_signature_from_4byte(
+        self, topic0: str
+    ) -> tuple[Optional[str], Optional[List[str]]]:
         if not str(self.cfg.get("fw_enable_4byte", "1")).lower() in {"1", "true", "yes", "on"}:
             return (None, None)
         try:
             sess = await _await_if_needed(self.get_worker_session("fw"))
-            req_cm = sess.get(f"https://www.4byte.directory/api/v1/event-signatures/?hex_signature={topic0.lower()}", timeout=10)
+            req_cm = sess.get(
+                f"https://www.4byte.directory/api/v1/event-signatures/?hex_signature={topic0.lower()}",
+                timeout=10,
+            )
             req_cm = await _await_if_needed(req_cm)
             async with req_cm as r:
                 data = await r.json()
@@ -841,7 +995,7 @@ class APIManager:
             pass
         return (None, None)
 
-    # ------------------------------- Dispatcher -------------------------------
+    # ------------------------------- Dispatcher -----------------------------
 
     async def async_request(
         self,
@@ -854,6 +1008,7 @@ class APIManager:
     ):
         class _Resp:
             __slots__ = ("data", "is_success", "error", "status_code", "headers")
+
             def __init__(self, data=None, ok=False, err=None, code=None, headers=None):
                 self.data = data or {}
                 self.is_success = ok
@@ -901,7 +1056,7 @@ class APIManager:
             "error": None if ok else "failed",
         }
 
-    # -------------------------- Back-compat properties --------------------------
+    # -------------------------- Back-compat properties ----------------------
 
     @property
     def timeout(self) -> float:
@@ -924,30 +1079,37 @@ class APIManager:
 def to_hex0x(n: int) -> str:
     return f"0x{int(n):x}"
 
+
 def _chunk_ranges(start: int, end: int, step: int):
     """Iterator for chunking ranges."""
     from typing import Iterator, Tuple
-    s = int(start); e = int(end); st = max(1, int(step))
+
+    s = int(start)
+    e = int(end)
+    st = max(1, int(step))
     cur = s
     while cur <= e:
         nxt = min(cur + st - 1, e)
         yield (cur, nxt)
         cur = nxt + 1
 
+
 # Small TTL cache for compatibility
 class _TTLCache:
     def __init__(self, maxlen: int = 128):
         from collections import OrderedDict
+
         self._store = OrderedDict()
         self._maxlen = maxlen
-    
+
     def get(self, k, default=None):
         return self._store.get(k, default)
-    
+
     def set(self, k, v):
         self._store[k] = v
         if len(self._store) > self._maxlen:
             self._store.popitem(last=False)
+
 
 # Alias for test compatibility
 _FakeAPIManager = APIManager

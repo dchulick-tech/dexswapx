@@ -1,0 +1,15 @@
+[Unit]
+Description=DexSwapX Quality Agent
+After=network.target
+
+[Service]
+Type=simple
+User=$USER
+WorkingDirectory=$HOME/Wing/Sonic/Dex
+Environment="ANTHROPIC_API_KEY=your_api_key_here"
+ExecStart=/usr/bin/python3 $HOME/Wing/Sonic/Dex/src/quality_agent.py
+Restart=always
+RestartSec=3600
+
+[Install]
+WantedBy=multi-user.target

@@ -41,6 +41,4 @@ class BaseEntity:
 
 
 # Export classes
-__all__ = [
-    'BaseEntity'
-]
+__all__ = ["BaseEntity"]

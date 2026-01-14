@@ -5,7 +5,7 @@ Contains PerformanceMetric, AlertRule, AlertHistory, and PerformanceTracker.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
@@ -16,7 +16,7 @@ from dexswapx.entities.enums import AlertRuleType, AlertStatus
 @dataclass
 class PerformanceMetric(BaseEntity):
     """Performance metric entity matching DDL."""
-    
+
     PmKey: Optional[int] = None
     PmOperation: str = ""
     PmExecutionTimeMs: int = 0
@@ -62,7 +62,7 @@ class PerformanceMetric(BaseEntity):
         return min(score, Decimal("100"))
 
 
-@dataclass 
+@dataclass
 class AlertRule(BaseEntity):
     """Alert rule configuration matching DDL."""
 
@@ -141,8 +141,4 @@ class AlertHistory(BaseEntity):
 
 
 # Export monitoring classes
-__all__ = [
-    'PerformanceMetric',
-    'AlertRule',
-    'AlertHistory'
-]
+__all__ = ["PerformanceMetric", "AlertRule", "AlertHistory"]

@@ -16,19 +16,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 import time
 import traceback
-import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from functools import wraps
-from typing import Any, Optional, Callable, Dict, Iterable, List, Tuple, Awaitable
+from typing import Any, Awaitable, Callable, Dict, Iterable, List, Optional, Tuple
 
 # ===============================================================================
 # PERFORMANCE LOGGING (lazy project imports to avoid cycles)
 # ===============================================================================
+
 
 def performance_logged(
     *,
@@ -47,6 +48,7 @@ def performance_logged(
     Decorator to log performance metrics to the DB. All project imports are
     performed lazily at call-time to prevent circular imports.
     """
+
     def deco(func: Callable):
         @wraps(func)
         def wrapper(*args, **kwargs):
@@ -68,7 +70,9 @@ def performance_logged(
 
                     db = get_database_manager()
                     cfg = get_config_manager()
-                    runner_name = runner or getattr(cfg, "get_active_runner", lambda _default: "pool_runner")("pool_runner")
+                    runner_name = runner or getattr(
+                        cfg, "get_active_runner", lambda _default: "pool_runner"
+                    )("pool_runner")
 
                     ek = addr = None
                     bstart = bend = logs_found = api_ms = proc_ms = rate = ts = None
@@ -113,16 +117,21 @@ def performance_logged(
                 except Exception:
                     # swallow logging/DB errors
                     pass
+
         return wrapper
+
     return deco
+
 
 # ===============================================================================
 # TIMING
 # ===============================================================================
 
+
 @dataclass
 class TimingResult:
     """Result of a timing operation."""
+
     duration_seconds: float
     start_time: Optional[datetime] = None
     end_time: Optional[datetime] = None
@@ -131,11 +140,13 @@ class TimingResult:
     def duration_ms(self) -> float:
         return self.duration_seconds * 1000.0
 
+
 class Timer:
     """
     Simple context-manager timer using monotonic wall time.
     (Consolidated to a single implementation to eliminate duplicate Timer classes.)
     """
+
     def __init__(self, operation_name: str = "operation"):
         self.operation_name = operation_name
         self._t0: Optional[float] = None
@@ -159,9 +170,11 @@ class Timer:
         end_dt = datetime.now(timezone.utc)
         return TimingResult(duration_seconds=dur_s, start_time=start_dt, end_time=end_dt)
 
+
 # ===============================================================================
 # PERFORMANCE MONITOR (in-memory)
 # ===============================================================================
+
 
 class PerformanceMonitor:
     """Thread-safe in-memory performance tally (no I/O)."""
@@ -173,14 +186,17 @@ class PerformanceMonitor:
 
     def record_operation(self, operation: str, duration_ms: float, success: bool = True) -> None:
         with self._lock:
-            m = self._metrics.setdefault(operation, {
-                "total_calls": 0.0,
-                "successful_calls": 0.0,
-                "total_duration_ms": 0.0,
-                "min_duration_ms": float("inf"),
-                "max_duration_ms": 0.0,
-                "avg_duration_ms": 0.0,
-            })
+            m = self._metrics.setdefault(
+                operation,
+                {
+                    "total_calls": 0.0,
+                    "successful_calls": 0.0,
+                    "total_duration_ms": 0.0,
+                    "min_duration_ms": float("inf"),
+                    "max_duration_ms": 0.0,
+                    "avg_duration_ms": 0.0,
+                },
+            )
             m["total_calls"] += 1.0
             if success:
                 m["successful_calls"] += 1.0
@@ -213,12 +229,15 @@ class PerformanceMonitor:
                 "overall_success_rate": overall,
             }
 
+
 # ===============================================================================
 # BATCHING / CONCURRENCY HELPERS
 # ===============================================================================
 
+
 class AsyncBatch:
     """Utility for batching async operations with optional pacing."""
+
     def __init__(self, batch_size: int = 10, delay: float = 0.0):
         self.batch_size = int(batch_size)
         self.delay = float(delay)
@@ -241,11 +260,15 @@ class AsyncBatch:
     async def finalize(self) -> List[Any]:
         return await self.execute()
 
+
 # ===============================================================================
 # SMALL UTILITIES
 # ===============================================================================
 
-def safe_execute(func: Callable, *args, default: Any = None, logger: Optional[logging.Logger] = None, **kwargs) -> Any:
+
+def safe_execute(
+    func: Callable, *args, default: Any = None, logger: Optional[logging.Logger] = None, **kwargs
+) -> Any:
     try:
         return func(*args, **kwargs)
     except Exception as e:
@@ -253,7 +276,14 @@ def safe_execute(func: Callable, *args, default: Any = None, logger: Optional[lo
             logger.error(f"Error executing {func.__name__}: {e}")
         return default
 
-async def safe_execute_async(func: Callable[..., Awaitable], *args, default: Any = None, logger: Optional[logging.Logger] = None, **kwargs) -> Any:
+
+async def safe_execute_async(
+    func: Callable[..., Awaitable],
+    *args,
+    default: Any = None,
+    logger: Optional[logging.Logger] = None,
+    **kwargs,
+) -> Any:
     try:
         return await func(*args, **kwargs)
     except Exception as e:
@@ -261,13 +291,16 @@ async def safe_execute_async(func: Callable[..., Awaitable], *args, default: Any
             logger.error(f"Error executing {getattr(func, '__name__', str(func))}: {e}")
         return default
 
+
 def get_memory_usage() -> float:
     """Return current process RSS in MB (0.0 if psutil not installed)."""
     try:
         import psutil  # type: ignore
+
         return psutil.Process().memory_info().rss / 1024.0 / 1024.0
     except Exception:
         return 0.0
+
 
 def get_error_info(exc: BaseException) -> str:
     """Return a concise error string with traceback tail."""
@@ -275,10 +308,12 @@ def get_error_info(exc: BaseException) -> str:
     tail = "\n".join(tb.strip().splitlines()[-6:])
     return f"{type(exc).__name__}: {exc}\n{tail}"
 
+
 class RetryStrategy(Enum):
     NO_RETRY = 0
     FIXED = 1
     EXPONENTIAL = 2
+
 
 @contextmanager
 def suppress_exceptions(*exceptions: type[BaseException]):
@@ -288,19 +323,28 @@ def suppress_exceptions(*exceptions: type[BaseException]):
         # swallow anything listed; if none provided, swallow all
         pass
 
+
 def log_exceptions(logger: logging.Logger):
     """Decorator to log exceptions and re-raise."""
+
     def deco(func: Callable):
         @wraps(func)
         def wrapper(*args, **kwargs):
             try:
                 return func(*args, **kwargs)
             except Exception as e:
-                logger.error("Unhandled exception in %s: %s\n%s",
-                             func.__qualname__, e, traceback.format_exc())
+                logger.error(
+                    "Unhandled exception in %s: %s\n%s",
+                    func.__qualname__,
+                    e,
+                    traceback.format_exc(),
+                )
                 raise
+
         return wrapper
+
     return deco
+
 
 def chunk_list(items: Iterable[Any], chunk_size: int) -> Iterable[List[Any]]:
     """Yield fixed-size chunks from an iterable."""
@@ -315,6 +359,7 @@ def chunk_list(items: Iterable[Any], chunk_size: int) -> Iterable[List[Any]]:
     if chunk:
         yield chunk
 
+
 def flatten_dict(d: Dict[str, Any], parent_key: str = "", sep: str = ".") -> Dict[str, Any]:
     out: Dict[str, Any] = {}
     for k, v in d.items():
@@ -325,6 +370,7 @@ def flatten_dict(d: Dict[str, Any], parent_key: str = "", sep: str = ".") -> Dic
             out[nk] = v
     return out
 
+
 def deep_merge_dicts(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
     out = dict(a)
     for k, v in b.items():
@@ -334,13 +380,17 @@ def deep_merge_dicts(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
             out[k] = v
     return out
 
+
 async def run_with_timeout(coro: Awaitable[Any], timeout: float, default: Any = None) -> Any:
     try:
         return await asyncio.wait_for(coro, timeout=timeout)
     except asyncio.TimeoutError:
         return default
 
-async def gather_with_limit(tasks: Iterable[Callable[[], Awaitable[Any]]], limit: int = 5, return_exceptions: bool = True) -> List[Any]:
+
+async def gather_with_limit(
+    tasks: Iterable[Callable[[], Awaitable[Any]]], limit: int = 5, return_exceptions: bool = True
+) -> List[Any]:
     """
     Run callables that return coroutines with a concurrency limit.
     """
@@ -354,6 +404,7 @@ async def gather_with_limit(tasks: Iterable[Callable[[], Awaitable[Any]]], limit
     coros = [_run(t) for t in tasks]
     results = await asyncio.gather(*coros, return_exceptions=return_exceptions)
     return results
+
 
 # Public API
 __all__ = [

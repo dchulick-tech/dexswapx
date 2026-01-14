@@ -1,8 +1,10 @@
 # CREATE: entities/wallet.py
 from dataclasses import dataclass
-from typing import Optional
 from datetime import datetime
-from .enums import WalletType, ProcessingMode
+from typing import Optional
+
+from .enums import ProcessingMode, WalletType
+
 
 @dataclass
 class WalletInfo:
@@ -15,7 +17,8 @@ class WalletInfo:
     priority: int = 50
     is_active: bool = True
 
-@dataclass  
+
+@dataclass
 class WalletProcessingTask:
     wallet_info: WalletInfo
     task_id: str
@@ -24,16 +27,18 @@ class WalletProcessingTask:
     retry_count: int = 0
     last_error: Optional[str] = None
 
+
 @dataclass
 class WalletCandidate:
     """Represents a wallet candidate extracted from log data."""
-    address: bytes                          # NOT NULL - wallet address
-    role: str                               # NOT NULL - sender/to/from/etc
-    confidence: int                         # NOT NULL - 0-100
-    source: str                             # NOT NULL - event/tx/router
-    event_name: Optional[str] = None        # Can be None initially
-    tx_hash: Optional[bytes] = None         # Can be None initially
-    log_index: Optional[int] = None         # Optional
-    is_contract: Optional[bool] = None      # Optional
-    pool_address: Optional[bytes] = None    # Can be None initially
-    gtl_key: Optional[int] = None          # Can be None initially
+
+    address: bytes  # NOT NULL - wallet address
+    role: str  # NOT NULL - sender/to/from/etc
+    confidence: int  # NOT NULL - 0-100
+    source: str  # NOT NULL - event/tx/router
+    event_name: Optional[str] = None  # Can be None initially
+    tx_hash: Optional[bytes] = None  # Can be None initially
+    log_index: Optional[int] = None  # Optional
+    is_contract: Optional[bool] = None  # Optional
+    pool_address: Optional[bytes] = None  # Can be None initially
+    gtl_key: Optional[int] = None  # Can be None initially

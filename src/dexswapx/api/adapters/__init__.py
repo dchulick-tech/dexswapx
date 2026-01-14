@@ -9,8 +9,10 @@ from .base import BaseAdapter
 try:
     from dexswapx.api.models import DataSource
 except Exception:
-    # Minimal fallback to avoid ImportError; you can remove this once all imports are fixed.
+    # Minimal fallback to avoid ImportError; you can remove this once all
+    # imports are fixed.
     class DataSource(str):
         pass
+
 
 __all__ = ["BaseAdapter", "DataSource"]

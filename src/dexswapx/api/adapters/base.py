@@ -1,6 +1,7 @@
 # src/dexswapx/api/adapters/base.py
 
 from __future__ import annotations
+
 from typing import Any, Callable, Iterable, Optional, Set
 
 

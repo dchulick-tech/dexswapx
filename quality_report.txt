@@ -1,0 +1,32 @@
+============================================================
+CODE QUALITY REPORT
+Generated: 2026-01-13 16:04:16
+============================================================
+
+OVERALL METRICS:
+  Average Score:        6.51/10
+  Average Complexity:   7.46
+  Documentation:        42.8%
+  Type Hints:           47.9%
+  Files Analyzed:       18
+  Fixes Applied:        0
+
+FILES NEEDING ATTENTION:
+  ._token_processor.py                     0.00/10
+  getlog_abi_processor.py                  0.00/10
+  helpers.py                               4.00/10
+  fast_forward.py                          6.00/10
+  worker_manager.py                        6.46/10
+  find_wallet_event_indexer.py             6.74/10
+  find_logs_processor.py                   6.80/10
+  token_processor.py                       7.01/10
+  window_processor.py                      7.08/10
+  find_logs_runner.py                      7.21/10
+  getlog_abi_runner.py                     7.21/10
+  harvest_wallet_runner.py                 7.27/10
+  find_wallet_runner.py                    7.42/10
+  log_fetcher.py                           8.06/10
+  find_wallet_processor.py                 8.13/10
+  pool_processor.py                        8.71/10
+
+============================================================

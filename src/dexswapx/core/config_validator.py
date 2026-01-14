@@ -20,24 +20,49 @@ from typing import Any, Dict, List, Optional, Tuple
 # - Env-only secrets guard (DB bootstrap must remain in .env)
 # ======================================================================================
 
+
 class RunnerType(Enum):
     POOL = "pool_runner"
     FIND_WALLET = "find_wallet_runner"  # Wallet extraction runner
 
 
-
 # Keys that must live in .env only (DB/bootstrap)
 ENV_ONLY_DB_SECRETS: Tuple[str, ...] = (
-    "DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME",
-    "POOL_NAME", "POOL_SIZE", "AUTOCOMMIT", "ENVIRONMENT", "DEBUG",
-    "dd_host", "dd_port", "dd_user", "dd_password", "dd_name",
+    "DB_HOST",
+    "DB_PORT",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_NAME",
+    "POOL_NAME",
+    "POOL_SIZE",
+    "AUTOCOMMIT",
+    "ENVIRONMENT",
+    "DEBUG",
+    "dd_host",
+    "dd_port",
+    "dd_user",
+    "dd_password",
+    "dd_name",
 )
 
 # Allowed families (prefixes) - fw_ for find_wallet_runner
 FAMILIES = (
-    "al_", "api_", "ay_", "dd_", "dex_", "et_", 
-    "fw_", "ga_", "gb_", "lcw_", "log_", "nn_",     
-    "pm_", "pr_", "rt_", "va_",     
+    "al_",
+    "api_",
+    "ay_",
+    "dd_",
+    "dex_",
+    "et_",
+    "fw_",
+    "ga_",
+    "gb_",
+    "lcw_",
+    "log_",
+    "nn_",
+    "pm_",
+    "pr_",
+    "rt_",
+    "va_",
 )
 
 # Runner required sets (minimal to run; extend as your runner evolves)
@@ -50,18 +75,18 @@ REQUIRED_RUNNER_KEYS: Dict[str, Tuple[str, ...]] = {
         "pr_max_retries",
         "gb_chain_id",
         "gb_chain_dexid",
-        'gb_chain_number', 
+        "gb_chain_number",
         "dex_enabled",
         "dex_api_base_url",
         "dex_timeout_ms",
     ),
     # Find Wallet runner (wallet extraction from transaction logs)
     "fw_": (
-        "fw_batch_size",                     # Number of transaction logs to process in each batch
-        "fw_confidence_threshold",            # Delay between processing batches in milliseconds
-        "fw_max_workers",                    # Maximum number of concurrent processing threads
-        "fw_checkpoint_update_frequency",    # Update checkpoint every N batches
-        "fw_min_confidence_threshold",       # Minimum confidence threshold for wallet validation
+        "fw_batch_size",  # Number of transaction logs to process in each batch
+        "fw_confidence_threshold",  # Delay between processing batches in milliseconds
+        "fw_max_workers",  # Maximum number of concurrent processing threads
+        "fw_checkpoint_update_frequency",  # Update checkpoint every N batches
+        "fw_min_confidence_threshold",  # Minimum confidence threshold for wallet validation
     ),
 }
 
@@ -97,44 +122,70 @@ IF_ENABLED_THEN_REQUIRE: Dict[str, Tuple[str, ...]] = {
     ),
 }
 
-# Type/shape rules inferred from suffixes or full key patterns - UPDATED with fw_ patterns
+# Type/shape rules inferred from suffixes or full key patterns - UPDATED
+# with fw_ patterns
 TYPE_RULES = (
     # booleans
-    (re.compile(r"_enabled$"),                        "bool",  lambda v: v in ("true","false","1","0","yes","no","on","off")),
-    (re.compile(r"^[a-z0-9]+_enable_[a-z0-9_]+$"),    "bool",  lambda v: v in ("true","false","1","0","yes","no","on","off")),
-    (re.compile(r"_json_enabled$"),                   "bool",  lambda v: v in ("true","false","1","0","yes","no","on","off")),
+    (
+        re.compile(r"_enabled$"),
+        "bool",
+        lambda v: v in ("true", "false", "1", "0", "yes", "no", "on", "off"),
+    ),
+    (
+        re.compile(r"^[a-z0-9]+_enable_[a-z0-9_]+$"),
+        "bool",
+        lambda v: v in ("true", "false", "1", "0", "yes", "no", "on", "off"),
+    ),
+    (
+        re.compile(r"_json_enabled$"),
+        "bool",
+        lambda v: v in ("true", "false", "1", "0", "yes", "no", "on", "off"),
+    ),
     # time units / intervals
-    (re.compile(r"_timeout_ms$"),                     "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_timeout_sec$"),                    "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_interval_sec$"),                   "int",   lambda v: v.isdigit() and int(v) >= 1),
-    (re.compile(r"_backoff_ms$"),                     "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_sleep_ms$"),                       "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_sleep_sec$"),                      "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_ttl_ms$"),                         "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_ttl_seconds$"),                    "int",   lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_timeout_ms$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_timeout_sec$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_interval_sec$"), "int", lambda v: v.isdigit() and int(v) >= 1),
+    (re.compile(r"_backoff_ms$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_sleep_ms$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_sleep_sec$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_ttl_ms$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_ttl_seconds$"), "int", lambda v: v.isdigit() and int(v) >= 0),
     # sizes/limits
-    (re.compile(r"_batch_size$"),                     "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_max_rps$"),                        "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_max_retries$"),                    "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_max_concurrency$"),                "int",   lambda v: v.isdigit() and int(v) >= 1),
-    (re.compile(r"_max_workers$"),                    "int",   lambda v: v.isdigit() and int(v) >= 1),
+    (re.compile(r"_batch_size$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_max_rps$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_max_retries$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_max_concurrency$"), "int", lambda v: v.isdigit() and int(v) >= 1),
+    (re.compile(r"_max_workers$"), "int", lambda v: v.isdigit() and int(v) >= 1),
     # provider rate limits
-    (re.compile(r"_rate_limit_per_minute$"),          "int",   lambda v: v.isdigit() and int(v) >= 0),
-    (re.compile(r"_rate_limit_per_hour$"),            "int",   lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_rate_limit_per_minute$"), "int", lambda v: v.isdigit() and int(v) >= 0),
+    (re.compile(r"_rate_limit_per_hour$"), "int", lambda v: v.isdigit() and int(v) >= 0),
     # selection/scoping
-    (re.compile(r"_chain_id$"),                       "str",   lambda v: len(v) > 0),
-    (re.compile(r"_chain_dexid$"),                    "str",   lambda v: len(v) > 0),
-    (re.compile(r"_network$"),                        "str",   lambda v: len(v) > 0),
+    (re.compile(r"_chain_id$"), "str", lambda v: len(v) > 0),
+    (re.compile(r"_chain_dexid$"), "str", lambda v: len(v) > 0),
+    (re.compile(r"_network$"), "str", lambda v: len(v) > 0),
     # adaptive sizing (ptx)
-    (re.compile(r"_min_blocks_per_request$"),         "int",   lambda v: v.isdigit() and int(v) >= 1),
-    (re.compile(r"_max_blocks_per_request$"),         "int",   lambda v: v.isdigit() and int(v) >= 1),
-    (re.compile(r"_increase_factor$"),                "float", lambda v: _is_float_between(v, 0.0, 1.0, inclusive=False)),
-    (re.compile(r"_decrease_factor$"),                "float", lambda v: _is_float_between(v, 0.0, 1.0, inclusive=False)),
+    (re.compile(r"_min_blocks_per_request$"), "int", lambda v: v.isdigit() and int(v) >= 1),
+    (re.compile(r"_max_blocks_per_request$"), "int", lambda v: v.isdigit() and int(v) >= 1),
+    (
+        re.compile(r"_increase_factor$"),
+        "float",
+        lambda v: _is_float_between(v, 0.0, 1.0, inclusive=False),
+    ),
+    (
+        re.compile(r"_decrease_factor$"),
+        "float",
+        lambda v: _is_float_between(v, 0.0, 1.0, inclusive=False),
+    ),
     # NEW: wallet finder specific patterns
-    (re.compile(r"_confidence_threshold$"),           "float", lambda v: _is_float_between(v, 0.0, 1.0, inclusive=True)),
-    (re.compile(r"_checkpoint_update_frequency$"),    "int",   lambda v: v.isdigit() and int(v) >= 1),
-    (re.compile(r"_processing_delay_ms$"),            "int",   lambda v: v.isdigit() and int(v) >= 0),
+    (
+        re.compile(r"_confidence_threshold$"),
+        "float",
+        lambda v: _is_float_between(v, 0.0, 1.0, inclusive=True),
+    ),
+    (re.compile(r"_checkpoint_update_frequency$"), "int", lambda v: v.isdigit() and int(v) >= 1),
+    (re.compile(r"_processing_delay_ms$"), "int", lambda v: v.isdigit() and int(v) >= 0),
 )
+
 
 def _is_float_between(value_str: str, lo: float, hi: float, inclusive: bool = True) -> bool:
     try:
@@ -143,13 +194,16 @@ def _is_float_between(value_str: str, lo: float, hi: float, inclusive: bool = Tr
     except Exception:
         return False
 
+
 # ---------------------- Reporting model ----------------------
+
 
 @dataclass
 class ValidationIssue:
     key: str
     message: str
     severity: str = "ERROR"  # ERROR | WARN | INFO
+
 
 @dataclass
 class ValidationReport:
@@ -176,7 +230,9 @@ class ValidationReport:
             "issues": [i.__dict__ for i in self.issues],
         }
 
+
 # ---------------------- Validator ----------------------
+
 
 class ConfigValidator:
     """
@@ -242,7 +298,9 @@ class ConfigValidator:
                             "ERROR",
                         )
 
-    def _validate_runner_required(self, sc: Dict[str, str], report: ValidationReport, runner: RunnerType):
+    def _validate_runner_required(
+        self, sc: Dict[str, str], report: ValidationReport, runner: RunnerType
+    ):
         # Map runner types to configuration prefixes
         if runner == RunnerType.POOL:
             prefix = "pr_"
@@ -261,7 +319,7 @@ class ConfigValidator:
         for en_key in (f"{prefix}enabled", f"{prefix}enable_runner"):
             if en_key in sc:
                 val = sc[en_key].lower()
-                if val not in ("true","false","1","0","yes","no","on","off"):
+                if val not in ("true", "false", "1", "0", "yes", "no", "on", "off"):
                     report.add(en_key, f"Boolean expected for '{en_key}'", "ERROR")
 
     def _validate_env_only_secrets(self, sc: Dict[str, str], report: ValidationReport):
@@ -272,14 +330,22 @@ class ConfigValidator:
     def _validate_if_enabled_then_require(self, sc: Dict[str, str], report: ValidationReport):
         for family, required in IF_ENABLED_THEN_REQUIRE.items():
             enabled_key = f"{family}enabled"
-            if enabled_key in sc and str(sc[enabled_key]).lower() in ("true","1","yes","on"):
+            if enabled_key in sc and str(sc[enabled_key]).lower() in ("true", "1", "yes", "on"):
                 for rk in required:
                     if rk not in sc or str(sc[rk]).strip() == "":
                         report.add(rk, f"Missing required key because {enabled_key}=true", "ERROR")
 
-    def _validate_cross_field_rules(self, sc: Dict[str, str], report: ValidationReport, runner: RunnerType):
+    def _validate_cross_field_rules(
+        self, sc: Dict[str, str], report: ValidationReport, runner: RunnerType
+    ):
         # concurrency knobs (generic) - covers pr_, ptx_, fw_
-        for k in ("pr_max_workers", "pr_max_concurrency", "ptx_max_workers", "ptx_max_concurrency", "fw_max_workers"):
+        for k in (
+            "pr_max_workers",
+            "pr_max_concurrency",
+            "ptx_max_workers",
+            "ptx_max_concurrency",
+            "fw_max_workers",
+        ):
             if k in sc:
                 try:
                     v = int(sc[k])
@@ -288,19 +354,20 @@ class ConfigValidator:
                 except Exception:
                     report.add(k, "Must be an integer", "ERROR")
 
-
-
-
-
         # Timeouts too small vs batch size (warn) - covers pr_, ptx_, fw_
         for pref in ("pr_", "fw_"):
             t_key_ms = f"{pref}timeout_ms"
             b_key = f"{pref}batch_size"
             if t_key_ms in sc and b_key in sc:
                 try:
-                    to = int(sc[t_key_ms]); bs = int(sc[b_key])
+                    to = int(sc[t_key_ms])
+                    bs = int(sc[b_key])
                     if to <= 1000 and bs >= 1000:
-                        report.add(t_key_ms, f"Timeout ({to} ms) may be too small for batch_size={bs}", "WARN")
+                        report.add(
+                            t_key_ms,
+                            f"Timeout ({to} ms) may be too small for batch_size={bs}",
+                            "WARN",
+                        )
                 except Exception:
                     pass
 
@@ -310,17 +377,21 @@ class ConfigValidator:
             confidence_keys = [
                 "fw_min_confidence_threshold",
                 "fw_technical_confidence_threshold",
-                "fw_statistical_confidence_threshold"
+                "fw_statistical_confidence_threshold",
             ]
             for conf_key in confidence_keys:
                 if conf_key in sc:
                     try:
                         value = float(sc[conf_key])
                         if not (0.0 <= value <= 1.0):
-                            report.add(conf_key, "Confidence threshold must be between 0.0 and 1.0", "ERROR")
+                            report.add(
+                                conf_key,
+                                "Confidence threshold must be between 0.0 and 1.0",
+                                "ERROR",
+                            )
                     except ValueError:
                         report.add(conf_key, "Must be a valid float", "ERROR")
-            
+
             # Validate processing delay (must be >= 0)
             if "fw_processing_delay_ms" in sc:
                 try:
@@ -329,7 +400,7 @@ class ConfigValidator:
                         report.add("fw_processing_delay_ms", "Must be >= 0", "ERROR")
                 except ValueError:
                     report.add("fw_processing_delay_ms", "Must be a valid integer", "ERROR")
-            
+
             # Validate checkpoint frequency (must be >= 1)
             if "fw_checkpoint_update_frequency" in sc:
                 try:
@@ -338,7 +409,7 @@ class ConfigValidator:
                         report.add("fw_checkpoint_update_frequency", "Must be >= 1", "ERROR")
                 except ValueError:
                     report.add("fw_checkpoint_update_frequency", "Must be a valid integer", "ERROR")
-            
+
             # Validate batch size for wallet processing
             if "fw_batch_size" in sc:
                 try:
@@ -346,7 +417,9 @@ class ConfigValidator:
                     if batch_size < 1:
                         report.add("fw_batch_size", "Must be >= 1", "ERROR")
                     elif batch_size > 10000:
-                        report.add("fw_batch_size", "Batch size > 10000 may cause memory issues", "WARN")
+                        report.add(
+                            "fw_batch_size", "Batch size > 10000 may cause memory issues", "WARN"
+                        )
                 except ValueError:
                     report.add("fw_batch_size", "Must be a valid integer", "ERROR")
 

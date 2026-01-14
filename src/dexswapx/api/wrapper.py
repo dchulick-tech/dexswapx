@@ -1,20 +1,24 @@
 # src/dexswapx/api/wrapper.py
 from __future__ import annotations
+
+import asyncio
+import inspect
+
 # Add at the VERY TOP of src/dexswapx/api/wrapper.py (before any imports):
 import logging
+import traceback
+from dataclasses import asdict
+from typing import Any, Dict, List, Optional, Union
+
+from dexswapx.api.facade import ApiFacade
+from dexswapx.api.models import LiveQuote, Pair  # keep only what exists
 
 # CRITICAL: Define logger at module level FIRST
 logger = logging.getLogger(__name__)
 
-import asyncio
-import inspect
-import traceback
-from dataclasses import asdict
-from typing import Any, Dict, Optional, Union, List
 
-from dexswapx.api.facade import ApiFacade
-from dexswapx.api.models import Pair, LiveQuote  # keep only what exists
-# If you actually use LiveCoinWatchSnapshot in this module, put it back and ensure models.py defines it.
+# If you actually use LiveCoinWatchSnapshot in this module, put it back
+# and ensure models.py defines it.
 try:
     from dexswapx.api.adapters.dexscreener import DexscreenerAdapter
 except ImportError as e:
@@ -26,7 +30,7 @@ try:
 except ImportError as e:
     logging.getLogger(__name__).warning(f"LiveCoinWatchAdapter import failed: {e}")
     LiveCoinWatchAdapter = None
-    
+
 try:
     from dexswapx.api.adapters.etherscan import EtherscanAdapter
 except ImportError as e:
@@ -38,11 +42,13 @@ try:
     from dexswapx.api.capabilities import Capability
 except ImportError as e:
     logging.getLogger(__name__).warning(f"Capability import failed: {e}")
+
     # Define minimal fallback
     class Capability:
         GET_SNAPSHOT = "get_snapshot"
         GET_QUOTE = "get_quote"
         GET_ABI = "get_abi"
+
 
 try:
     from dexswapx.api.adapters.nownodes import NowNodesAdapter
@@ -57,6 +63,7 @@ except ImportError as e:
     AlchemyAdapter = None
 
 # --- helpers ----------------------------------------------------------
+
 
 def _resolve_maybe_awaitable(x):
     """
@@ -75,18 +82,23 @@ def _resolve_maybe_awaitable(x):
         return loop.run_until_complete(x)  # OK in tests (no nested loop)
     return x
 
+
 async def _await_if_needed(x):
     """Only used when you are already in async code paths."""
     if inspect.isawaitable(x):
         return await x
     return x
 
+
 class APIRouterWrapper:
     """Thin wrapper so tests can import a router wrapper symbol."""
+
     def __init__(self, facade: ApiFacade):
         self._facade = facade
+
     def facade(self) -> ApiFacade:
         return self._facade
+
 
 class ApiWrapper:
     """
@@ -114,26 +126,25 @@ class ApiWrapper:
 
         self._pairs_format = "DTO"
         self._quotes_format = "DTO"
-        
+
         # Provider health tracking (for API coordination only)
-        self._provider_health = {'NN': True, 'AY': True}
-        
+        self._provider_health = {"NN": True, "AY": True}
+
         # Initialize API components (safely)
         self._initialize_api_components()
-        
 
     def _initialize_api_components(self):
         """Initialize API wrapper and facade components."""
         # Use instance logger or module logger as fallback
-        log = getattr(self, 'logger', logger)
-        
+        log = getattr(self, "logger", logger)
+
         try:
             log.debug("Starting API component initialization")
-            
+
             # FIX: Use self.cfg (not self.config!)
-            if hasattr(self, 'cfg') and self.cfg:
+            if hasattr(self, "cfg") and self.cfg:
                 log.debug("Building API facade from configuration")
-                
+
                 # Build facade if not already provided
                 if not self.facade:
                     try:
@@ -144,101 +155,109 @@ class ApiWrapper:
                         log.error(f"Failed to build facade: {e}")
                         self.facade = None
                         self._facade = None
-                
+
                 if self.facade:
                     log.info("API facade initialized successfully")
                     # Debug adapter info
-                    if hasattr(self.facade, 'adapters'):
-                        adapters = getattr(self.facade, 'adapters', {})
+                    if hasattr(self.facade, "adapters"):
+                        adapters = getattr(self.facade, "adapters", {})
                         log.debug(f"Available adapters: {list(adapters.keys())}")
                 else:
                     log.warning("API facade initialization failed")
             else:
                 log.warning("No configuration provided for API wrapper")
-                    
+
         except Exception as e:
             log.error(f"Failed to initialize API components: {e}")
             log.debug("Initialization error details", exc_info=True)
             self.facade = None
             self._facade = None
 
-
     def build_facade(self) -> ApiFacade:
         """Build a facade using the instance config and any pre-bound adapters."""
         from dexswapx.api.facade import ApiFacade
+
         get_config = getattr(self.cfg, "get", None)
         if not callable(get_config):
             raise TypeError("cfg must expose a .get(key, default) callable")
-        # Pass any adapters already attached to the wrapper; facade can be augmented later
-        facade = ApiFacade(adapters={}, get_config=self.cfg.get)  # keep your current signature
-        
+        # Pass any adapters already attached to the wrapper; facade can be
+        # augmented later
+        # keep your current signature
+        facade = ApiFacade(adapters={}, get_config=self.cfg.get)
+
         try:
             timeout_ms = float(self.cfg.get("ay_timeout_ms", 10.0))
             timeout_s = timeout_ms / 100
         except Exception:
-            timeout_s = 10.0        # Attach adapters when config looks complete
-            
+            timeout_s = 10.0  # Attach adapters when config looks complete
+
         try:
             nn_base = self.cfg.get("nn_api_base_url")
-            nn_key  = self.cfg.get("nn_api_key")
-            if nn_base and nn_key and 'nownodes' not in facade._adapters:
+            nn_key = self.cfg.get("nn_api_key")
+            if nn_base and nn_key and "nownodes" not in facade._adapters:
                 from dexswapx.api.adapters.nownodes import NowNodesAdapter
+
                 nn_adapter = NowNodesAdapter.from_http(base_url=nn_base, api_key=nn_key)
                 facade._adapters["nownodes"] = nn_adapter
         except Exception as e:
             self.logger.warning("NowNodes adapter attach skipped: %s", e)
-    
+
         try:
             ay_base = self.cfg.get("ay_api_base_url")
-            ay_key  = self.cfg.get("ay_api_key")
-            if ay_base and ay_key and 'alchemy' not in facade._adapters:
+            ay_key = self.cfg.get("ay_api_key")
+            if ay_base and ay_key and "alchemy" not in facade._adapters:
                 from dexswapx.api.adapters.alchemy import AlchemyAdapter
-                ay_ad = AlchemyAdapter.from_http(base_url=ay_base, api_key=ay_key, timeout_s=timeout_s)
+
+                ay_ad = AlchemyAdapter.from_http(
+                    base_url=ay_base, api_key=ay_key, timeout_s=timeout_s
+                )
                 self.logger.info(f"Alchemy base set to: {ay_ad.base_url}")
                 facade._adapters["alchemy"] = ay_ad
         except Exception as e:
             self.logger.warning("Alchemy adapter attach skipped: %s", e)
-    
+
         try:
             ex_base = self.cfg.get("et_api_base_url")
-            ex_key  = self.cfg.get("et_api_key")
-            ex_chain= self.cfg.get("gb_chain_number")
-            if ex_base and ex_key and ex_chain and 'etherscan' not in facade._adapters:
+            ex_key = self.cfg.get("et_api_key")
+            ex_chain = self.cfg.get("gb_chain_number")
+            if ex_base and ex_key and ex_chain and "etherscan" not in facade._adapters:
                 from dexswapx.api.adapters.etherscan import EtherscanAdapter
+
                 ex_adapter = EtherscanAdapter.from_http(base_url=ex_base, api_key=ex_key)
                 facade._adapters["etherscan"] = ex_adapter
         except Exception as e:
             self.logger.warning("Etherscan adapter attach skipped: %s", e)
-    
+
         # (Your LCW attach remains as-is)
         return facade
-    
+
     @classmethod
     def from_config(cls, *, cfg, logger=None):
         """
         Build an ApiWrapper instance from a config-like object.
         Uses the same adapter attach flow you had, but attached to a *real instance*.
         """
-        # create an instance first; __init__ will call _initialize_api_components (safe)
+        # create an instance first; __init__ will call
+        # _initialize_api_components (safe)
         wrapper = cls(cfg=cfg, logger=logger)
 
         # pull settings
         nn_base = (cfg.get("nn_api_base_url", "") or "").strip()
-        nn_key  = (cfg.get("nn_api_key", "") or "").strip()
+        nn_key = (cfg.get("nn_api_key", "") or "").strip()
 
         ay_base = (cfg.get("ay_api_base_url", "") or "").strip()
-        ay_key  = (cfg.get("ay_api_key", "") or "").strip()
+        ay_key = (cfg.get("ay_api_key", "") or "").strip()
 
         et_base = (cfg.get("et_api_base_url", "https://api.etherscan.io/v2/api") or "").strip()
-        et_key  = (cfg.get("et_api_key", "") or "").strip()
-        et_cid  = str(cfg.get("gb_chain_number", "146")).strip()
+        et_key = (cfg.get("et_api_key", "") or "").strip()
+        et_cid = str(cfg.get("gb_chain_number", "146")).strip()
 
         timeout = float(cfg.get("api_http_timeout_s", 10))
 
         dex_base = cfg.get("dex_base", "https://api.dexscreener.com")
-        dex_key  = cfg.get("dex_key", None)
+        dex_key = cfg.get("dex_key", None)
 
-        lcw_key  = (cfg.get("lcw_api_key", "") or "").strip()
+        lcw_key = (cfg.get("lcw_api_key", "") or "").strip()
         lcw_base = (cfg.get("lcw_api_base_url", "https://api.livecoinwatch.com") or "").strip()
 
         # 1) Dexscreener
@@ -256,7 +275,9 @@ class ApiWrapper:
         # 3) LiveCoinWatch
         if lcw_key:
             if LiveCoinWatchAdapter:
-                lcw_ad = LiveCoinWatchAdapter.from_http(base_url=lcw_base, api_key=lcw_key, timeout_s=timeout)
+                lcw_ad = LiveCoinWatchAdapter.from_http(
+                    base_url=lcw_base, api_key=lcw_key, timeout_s=timeout
+                )
                 setattr(wrapper.facade, "livecoinwatch", lcw_ad)
                 if hasattr(wrapper.facade, "register"):
                     wrapper.facade.register("livecoinwatch", lcw_ad)
@@ -269,7 +290,9 @@ class ApiWrapper:
         # 4) NowNodes
         if nn_base and nn_key:
             if NowNodesAdapter:
-                nn_ad = NowNodesAdapter.from_http(base_url=nn_base, api_key=nn_key, timeout_s=timeout)
+                nn_ad = NowNodesAdapter.from_http(
+                    base_url=nn_base, api_key=nn_key, timeout_s=timeout
+                )
                 setattr(wrapper.facade, "nownodes", nn_ad)
                 if hasattr(wrapper.facade, "register"):
                     wrapper.facade.register("nownodes", nn_ad)
@@ -282,7 +305,9 @@ class ApiWrapper:
         # 5) Alchemy
         if ay_base and ay_key:
             if AlchemyAdapter:
-                ay_ad = AlchemyAdapter.from_http(base_url=ay_base, api_key=ay_key, timeout_s=timeout)
+                ay_ad = AlchemyAdapter.from_http(
+                    base_url=ay_base, api_key=ay_key, timeout_s=timeout
+                )
                 setattr(wrapper.facade, "alchemy", ay_ad)
                 if hasattr(wrapper.facade, "register"):
                     wrapper.facade.register("alchemy", ay_ad)
@@ -296,9 +321,13 @@ class ApiWrapper:
         if et_key:
             if EtherscanAdapter:
                 try:
-                    et_ad = EtherscanAdapter.from_http(base_url=et_base, api_key=et_key, chain_id=int(et_cid), timeout_s=timeout)
+                    et_ad = EtherscanAdapter.from_http(
+                        base_url=et_base, api_key=et_key, chain_id=int(et_cid), timeout_s=timeout
+                    )
                 except TypeError:
-                    et_ad = EtherscanAdapter.from_http(base_url=et_base, api_key=et_key, timeout_s=timeout)
+                    et_ad = EtherscanAdapter.from_http(
+                        base_url=et_base, api_key=et_key, timeout_s=timeout
+                    )
                 setattr(wrapper.facade, "etherscan", et_ad)
                 if hasattr(wrapper.facade, "register"):
                     wrapper.facade.register("etherscan", et_ad)
@@ -310,18 +339,18 @@ class ApiWrapper:
 
         return wrapper
 
-    # ---- knobs the runner sets -------------------------------------------------
+    # ---- knobs the runner sets ---------------------------------------------
     def set_pair_output_format(self, fmt: str) -> None:
         self._pairs_format = (fmt or "DTO").upper()
 
     def set_quotes_output_format(self, fmt: str) -> None:
         self._quotes_format = (fmt or "DTO").upper()
-        
+
     def register(self, name: str, adapter) -> None:
         """Attach an adapter by name and make it available under self.<name>."""
         setattr(self, name, adapter)
-        
-    # ---- pass-through to facade with output formatting ------------------------
+
+    # ---- pass-through to facade with output formatting ---------------------
     async def get_pairs(self, **kwargs) -> Union[List[Pair], Dict[str, Any]]:
         pairs: List[Pair] = await _await_if_needed(self.facade.get_pairs(**kwargs))
         if self._pairs_format == "DTO":
@@ -371,20 +400,19 @@ class ApiWrapper:
     def __getattr__(self, name: str):
         """Handle attribute access with proper fallbacks."""
         # Handle specific attribute mappings
-        if name == 'config':
-            return getattr(self, 'cfg', None)
-        
+        if name == "config":
+            return getattr(self, "cfg", None)
+
         # Check if facade has the attribute
         if self.facade and hasattr(self.facade, name):
             return getattr(self.facade, name)
-        
+
         # Check if adapters have the attribute
         if self.adapters and name in self.adapters:
             return self.adapters[name]
-        
+
         # If we can't find it, raise the error
         raise AttributeError(f"{type(self).__name__} has no attribute {name!r}")
-
 
     async def close(self):
         close = getattr(self.facade, "close", None)
@@ -393,11 +421,12 @@ class ApiWrapper:
             if inspect.isawaitable(res):
                 await res
 
-    # === LIVECOINWATCH SURFACE ==================================================
+    # === LIVECOINWATCH SURFACE ==============================================
     async def get_lcw_snapshot(self, **kw):
         # (optional debug) prove capability module is the one we expect
         try:
             import dexswapx.api.capabilities as _caps_mod
+
             self.logger.debug(
                 "LCW snapshot gate: caps_mod=%s members=%s id=%s",
                 getattr(_caps_mod, "__file__", None),
@@ -406,33 +435,38 @@ class ApiWrapper:
             )
         except Exception as e:
             self.logger.debug("LCW snapshot gate: failed to inspect caps: %s", e)
-    
+
         fac = getattr(self, "facade", None)
-        ad  = getattr(fac, "livecoinwatch", None) if fac else None
-    
+        ad = getattr(fac, "livecoinwatch", None) if fac else None
+
         if not fac or not ad:
             self.logger.debug("LCW snapshot: facade or LCW adapter not available")
             return None
-    
+
         caps = getattr(ad, "caps", set())
         self.logger.debug(
             "LCW snapshot requested; adapter caps=%s kw=%s",
             sorted([c.name for c in caps]) if caps else [],
-            {k: (v if k != 'codes' else f"[{len(v)} codes]") for k,v in kw.items()},
+            {k: (v if k != "codes" else f"[{len(v)} codes]") for k, v in kw.items()},
         )
-    
+
         # Prefer native snapshot
         from dexswapx.api.capabilities import Capability
+
         if Capability.GET_SNAPSHOT in caps:
             try:
-                # If the facade exposes a direct method, use it; otherwise call the adapter
+                # If the facade exposes a direct method, use it; otherwise call
+                # the adapter
                 if hasattr(fac, "get_lcw_snapshot"):
                     snap = await fac.get_lcw_snapshot(provider="livecoinwatch", **kw)
                 else:
-                    # Call the adapter directly when routed through the facade’s registry
+                    # Call the adapter directly when routed through the
+                    # facade’s registry
                     ad = getattr(fac, "livecoinwatch", None)
                     if ad is None:
-                        self.logger.debug("LCW snapshot fallback: livecoinwatch adapter not found on facade")
+                        self.logger.debug(
+                            "LCW snapshot fallback: livecoinwatch adapter not found on facade"
+                        )
                         return None
                     res = ad.get_token_snapshot(**kw)
                     snap = await res if inspect.isawaitable(res) else res
@@ -446,8 +480,9 @@ class ApiWrapper:
     # BLOCKCHAIN LOG FETCHING (API COORDINATION ONLY)
     # =========================================================================
 
-    async def fetch_logs_from_provider(self, provider: str, addresses: List[str], 
-                                       from_block: int, to_block: int) -> List[Dict[str, Any]]:
+    async def fetch_logs_from_provider(
+        self, provider: str, addresses: List[str], from_block: int, to_block: int
+    ) -> List[Dict[str, Any]]:
         """Fetch logs from specific provider - pure API call."""
         if not self.facade:
             logger.error("API facade not available")
@@ -455,22 +490,19 @@ class ApiWrapper:
 
         try:
             # Convert to API format
-            params = {
-                "fromBlock": hex(from_block),
-                "toBlock": hex(to_block), 
-                "address": addresses
-            }
+            params = {"fromBlock": hex(from_block), "toBlock": hex(to_block), "address": addresses}
 
-            # FIX 5.2: Check for available RPC methods more systematically with debug
+            # FIX 5.2: Check for available RPC methods more systematically with
+            # debug
             response = None
             print(f"🌐 Attempting to fetch logs from {provider} for blocks {from_block}-{to_block}")
 
             # Try different RPC methods in order of preference
             rpc_methods = [
-                ("eth_getLogs", lambda f: hasattr(f, 'eth_getLogs')),
-                ("call_rpc", lambda f: hasattr(f, 'call_rpc')),
-                ("make_request", lambda f: hasattr(f, 'make_request')),
-                ("rpc_call", lambda f: hasattr(f, 'rpc_call'))
+                ("eth_getLogs", lambda f: hasattr(f, "eth_getLogs")),
+                ("call_rpc", lambda f: hasattr(f, "call_rpc")),
+                ("make_request", lambda f: hasattr(f, "make_request")),
+                ("rpc_call", lambda f: hasattr(f, "rpc_call")),
             ]
 
             for method_name, check_func in rpc_methods:
@@ -500,7 +532,8 @@ class ApiWrapper:
             if response is None:
                 logger.warning("No suitable RPC method found on facade")
                 print("❌ No suitable RPC method found on facade")
-                # Return empty list for testing - in production this would be an error
+                # Return empty list for testing - in production this would be
+                # an error
                 return []
 
             # Parse response
@@ -536,10 +569,10 @@ class ApiWrapper:
 
             # Try different methods for getting chain tip
             tip_methods = [
-                ("eth_blockNumber", lambda f: hasattr(f, 'eth_blockNumber')),
-                ("call_rpc", lambda f: hasattr(f, 'call_rpc')),
-                ("make_request", lambda f: hasattr(f, 'make_request')),
-                ("rpc_call", lambda f: hasattr(f, 'rpc_call'))
+                ("eth_blockNumber", lambda f: hasattr(f, "eth_blockNumber")),
+                ("call_rpc", lambda f: hasattr(f, "call_rpc")),
+                ("make_request", lambda f: hasattr(f, "make_request")),
+                ("rpc_call", lambda f: hasattr(f, "rpc_call")),
             ]
 
             for method_name, check_func in tip_methods:
@@ -594,16 +627,16 @@ class ApiWrapper:
         """
         if not address:
             return None
-            
+
         try:
             base_url = self.config.get_string("et_api_base_url", "https://api.etherscan.io/v2/api")
             api_key = self.config.get_string("et_api_key", "")
             chain_id = self.config.get_string("gb_chain_number", "146")
-            
+
             if not api_key:
                 self.logger.warning("Etherscan API key not configured")
                 return None
-    
+
             url = f"{base_url}/"
             params = {
                 "chainid": chain_id,
@@ -612,13 +645,12 @@ class ApiWrapper:
                 "address": address,
                 "apikey": api_key,
             }
-    
+
             # Use the API wrapper if available
-            if self.api_wrapper and hasattr(self.api_wrapper, 'http_get_json'):
+            if self.api_wrapper and hasattr(self.api_wrapper, "http_get_json"):
                 try:
                     response = await _with_timeout(
-                        self.api_wrapper.http_get_json(url, params=params), 
-                        self.response_timeout
+                        self.api_wrapper.http_get_json(url, params=params), self.response_timeout
                     )
                 except Exception as e:
                     self.logger.error(f"API wrapper request failed: {e}")
@@ -626,38 +658,50 @@ class ApiWrapper:
             else:
                 # Fallback to direct HTTP request
                 import aiohttp
+
                 try:
                     async with aiohttp.ClientSession() as session:
-                        async with session.get(url, params=params, timeout=self.response_timeout) as resp:
+                        async with session.get(
+                            url, params=params, timeout=self.response_timeout
+                        ) as resp:
                             if resp.status != 200:
-                                self.logger.warning(f"Etherscan non-200 for {address}: {resp.status}")
+                                self.logger.warning(
+                                    f"Etherscan non-200 for {address}: {resp.status}"
+                                )
                                 return None
                             response = await resp.json()
                 except Exception as e:
                     self.logger.error(f"HTTP request failed: {e}")
                     return None
-    
+
             # Enhanced response parsing
             if not isinstance(response, dict):
                 self.logger.warning(f"Etherscan invalid response format for {address}")
                 return None
-    
+
             # Check for API errors first
             if "error" in response:
                 error_info = response["error"]
-                error_msg = error_info.get("message", str(error_info)) if isinstance(error_info, dict) else str(error_info)
+                error_msg = (
+                    error_info.get("message", str(error_info))
+                    if isinstance(error_info, dict)
+                    else str(error_info)
+                )
                 self.logger.warning(f"Etherscan API error for {address}: {error_msg}")
                 return None
-    
+
             # Check status field
             status = response.get("status")
             if status == "0":
                 # Status 0 means error in Etherscan API
                 message = response.get("message", "Unknown error")
                 result = response.get("result", "")
-                
-                # Common Etherscan error messages that aren't actually errors for our purposes
-                if message.lower() in ["ok"] and result.lower() in ["contract source code not verified"]:
+
+                # Common Etherscan error messages that aren't actually errors
+                # for our purposes
+                if message.lower() in ["ok"] and result.lower() in [
+                    "contract source code not verified"
+                ]:
                     self.logger.debug(f"Contract {address} not verified on Etherscan")
                     return None
                 elif message.lower() == "notok":
@@ -673,14 +717,11 @@ class ApiWrapper:
                     try:
                         # Validate that result is valid JSON
                         import json
+
                         if isinstance(abi_result, str):
                             json.loads(abi_result)  # Validate JSON
-                        
-                        return {
-                            "abi_json": abi_result, 
-                            "source": "etherscan", 
-                            "is_verified": True
-                        }
+
+                        return {"abi_json": abi_result, "source": "etherscan", "is_verified": True}
                     except json.JSONDecodeError:
                         self.logger.warning(f"Invalid ABI JSON for {address}")
                         return None
@@ -690,7 +731,7 @@ class ApiWrapper:
             else:
                 self.logger.warning(f"Unknown Etherscan status '{status}' for {address}")
                 return None
-    
+
         except Exception as e:
             self.logger.error(f"Etherscan ABI fetch failed for {address}: {e}")
             return None
@@ -707,13 +748,16 @@ class ApiWrapper:
             gb_chain_number = self.config.get("gb_chain_number", "146")
             et_api_key = self.config.get("et_api_key", "")
 
-            print(f"🔧 Etherscan config: base_url={et_base_url}, chain_id={gb_chain_number}, api_key={'***' if et_api_key else 'MISSING'}")
+            print(
+                f"🔧 Etherscan config: base_url={et_base_url}, chain_id={gb_chain_number}, api_key={'***' if et_api_key else 'MISSING'}"
+            )
 
             if not et_api_key:
                 print("❌ No Etherscan API key configured")
                 return None, False, "no_api_key", "1.0"
 
-            # FIX 5.5: Use aiohttp for direct HTTP call with comprehensive debug
+            # FIX 5.5: Use aiohttp for direct HTTP call with comprehensive
+            # debug
             try:
                 import aiohttp
 
@@ -723,11 +767,12 @@ class ApiWrapper:
                     "module": "contract",
                     "action": "getabi",
                     "address": address,
-                    "apikey": et_api_key
+                    "apikey": et_api_key,
                 }
 
                 print(f"🌐 Making HTTP request to: {url}")
-                print(f"📋 Parameters: {dict(params, apikey='***')}")  # Hide API key in debug
+                # Hide API key in debug
+                print(f"📋 Parameters: {dict(params, apikey='***')}")
 
                 timeout = aiohttp.ClientTimeout(total=30)
                 async with aiohttp.ClientSession(timeout=timeout) as session:
@@ -744,7 +789,7 @@ class ApiWrapper:
                                 print(f"✅ ABI fetched successfully, length: {len(abi_json)} chars")
                                 return abi_json, is_verified, "etherscan_direct", "2.0"
                             else:
-                                error_msg = data.get('message', 'Unknown error')
+                                error_msg = data.get("message", "Unknown error")
                                 print(f"⚠️ Etherscan API returned error: {error_msg}")
                                 logger.debug(f"Etherscan API returned error: {error_msg}")
                                 return None, False, "etherscan_error", "1.0"
@@ -774,26 +819,44 @@ class ApiWrapper:
             print(f"⚠️ Invalid log entry for conversion: {log_entry}")
             logger.warning(f"Invalid log entry for conversion: {log_entry}")
             return None
-        
-    # --- Minimal HTTP helpers for compatibility ---------------------------------
-    def http_get_json(self, url: str, params: dict | None = None, headers: dict | None = None, timeout: float | None = None) -> dict:
+
+    # --- Minimal HTTP helpers for compatibility -----------------------------
+    def http_get_json(
+        self,
+        url: str,
+        params: dict | None = None,
+        headers: dict | None = None,
+        timeout: float | None = None,
+    ) -> dict:
         """
         Sync JSON GET used by legacy callers (e.g., Etherscan ABI fetch).
         Accepts a full URL or a relative path. `params` will be appended as query string.
         """
         from dexswapx.api.http import SimpleHttp
-        to = float(timeout if timeout is not None else float(self.cfg.get("api_http_timeout_s", 10)))
+
+        to = float(
+            timeout if timeout is not None else float(self.cfg.get("api_http_timeout_s", 10))
+        )
         http = SimpleHttp(base_url="", default_headers=headers or {}, timeout_s=to)
         # `SimpleHttp` supports absolute URLs in the path argument.
         return http.get_json(url, params=params or {})
-    
-    async def ahttp_get_json(self, url: str, params: dict | None = None, headers: dict | None = None, timeout: float | None = None) -> dict:
+
+    async def ahttp_get_json(
+        self,
+        url: str,
+        params: dict | None = None,
+        headers: dict | None = None,
+        timeout: float | None = None,
+    ) -> dict:
         """
         Async JSON GET variant (not strictly necessary for your current call path,
         but handy if any async code wants it).
         """
         from dexswapx.api.http import SimpleHttp
-        to = float(timeout if timeout is not None else float(self.cfg.get("api_http_timeout_s", 10)))
+
+        to = float(
+            timeout if timeout is not None else float(self.cfg.get("api_http_timeout_s", 10))
+        )
         http = SimpleHttp(base_url="", default_headers=headers or {}, timeout_s=to)
         return await http.aget_json(url, params=params or {})
 
@@ -805,12 +868,14 @@ class ApiWrapper:
             "from": kw.get("from_") or kw.get("from"),
             "to": kw.get("to"),
             "data": kw.get("data"),
-            "value": kw.get("value", "0x0")
+            "value": kw.get("value", "0x0"),
         }
         trace_types = kw.get("trace_types") or ["trace"]
-        block_tag   = kw.get("block_tag", "latest")
-        provider    = kw.get("provider", "alchemy")
-        return await self.facade.trace_call(call_obj, trace_types=trace_types, block_tag=block_tag, provider=provider)
+        block_tag = kw.get("block_tag", "latest")
+        provider = kw.get("provider", "alchemy")
+        return await self.facade.trace_call(
+            call_obj, trace_types=trace_types, block_tag=block_tag, provider=provider
+        )
 
     async def eth_call_rpc(self, method: str, params: list, **kw):
         provider = kw.get("provider")
@@ -822,5 +887,6 @@ class ApiWrapper:
         """
         provider = kw.get("provider")
         return await self.facade.get_abi(address, provider=provider)
-    
+
+
 __all__ = ["APIRouterWrapper", "ApiWrapper"]

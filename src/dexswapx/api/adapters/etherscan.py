@@ -1,30 +1,34 @@
 from __future__ import annotations
 
-import asyncio, json
+import asyncio
+import json
 from datetime import datetime
-from dexswapx.api.models import Block, Tx
-from dexswapx.api.capabilities import Capability
-from . import BaseAdapter, DataSource
-from dexswapx.utils.formatters import _to_int, _to_ts
-from dexswapx.api import models
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-class EtherscanAdapter():
+from dexswapx.api import models
+from dexswapx.api.capabilities import Capability
+from dexswapx.api.models import Block, Tx
+from dexswapx.utils.formatters import _to_int, _to_ts
+
+from . import BaseAdapter, DataSource
+
+
+class EtherscanAdapter:
     def __init__(self, fetch=None):
         self._name = "etherscan"
         self._caps = {Capability.GET_ABI, Capability.GET_BLOCK, Capability.GET_TRANSACTION}
         if fetch:
             self._fetch = fetch
-        
+
         # inside EtherscanAdapter.__init__(...)
         if not hasattr(self, "http") or self.http is None:
             try:
                 from dexswapx.api.http import SimpleHttp  # adjust import path if different
+
                 self.http = SimpleHttp(base_url=self.base_url)
             except Exception:
                 self.http = None  # fallback will handle it
-        
 
     def get_block(self, **kwargs) -> models.Block:
         raw = self._fetch("block", kwargs) if hasattr(self, "_fetch") else {}
@@ -53,19 +57,29 @@ class EtherscanAdapter():
         )
 
     @classmethod
-    def from_http(cls, *, base_url: str, api_key: str | None, timeout_s: float = 10.0) -> "EtherscanAdapter":
+    def from_http(
+        cls, *, base_url: str, api_key: str | None, timeout_s: float = 10.0
+    ) -> "EtherscanAdapter":
         from dexswapx.api.http import SimpleHttp
-        http = SimpleHttp(base_url, default_headers={"X-API-Key": api_key} if api_key else None, timeout_s=timeout_s)
+
+        http = SimpleHttp(
+            base_url,
+            default_headers={"X-API-Key": api_key} if api_key else None,
+            timeout_s=timeout_s,
+        )
+
         def fetch(endpoint: str, params: dict) -> dict:
             path = "/block" if endpoint == "block" else "/tx"
             return http._request("GET", path, params=params)
+
         return cls(fetch=fetch)
-    
+
     # inside class EtherscanAdapter(BaseAdapter)
-    import asyncio, json
+    import asyncio
+    import json
     from urllib.parse import urlencode
     from urllib.request import urlopen
-    
+
     async def get_contract_abi(
         self,
         address: str,
@@ -86,12 +100,12 @@ class EtherscanAdapter():
             "address": address,
             "apikey": api_key,
         }
-    
+
         # Prefer your HTTP client if present; else minimal fetch off-thread
         if hasattr(self, "http") and self.http is not None and hasattr(self, "_request"):
             resp = self.http._request("GET", url, params=params) or {}
             return resp.get("result") or ""
-    
+
         def _fetch_blocking() -> dict:
             with urlopen(f"{url}?{urlencode(params)}", timeout=30) as r:
                 raw = r.read().decode("utf-8", errors="replace")
@@ -99,12 +113,16 @@ class EtherscanAdapter():
                     return json.loads(raw)
                 except Exception:
                     return {}
+
         resp = await asyncio.get_running_loop().run_in_executor(None, _fetch_blocking)
         return resp.get("result") or ""
 
-
     # logs not included for Phase 2
-    def get_logs(self, **kwargs): raise NotImplementedError
-    def get_pairs(self, **kwargs): raise NotImplementedError
-    def get_token_quote(self, **kwargs): raise NotImplementedError
+    def get_logs(self, **kwargs):
+        raise NotImplementedError
 
+    def get_pairs(self, **kwargs):
+        raise NotImplementedError
+
+    def get_token_quote(self, **kwargs):
+        raise NotImplementedError

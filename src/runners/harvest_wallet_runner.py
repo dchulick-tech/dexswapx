@@ -43,9 +43,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit-wallets", type=int, default=50, help="Max wallets per cycle")
     p.add_argument("--start-block", type=int, default=None, help="Override scan start block")
     p.add_argument("--end-block", type=int, default=None, help="Override scan end block")
-    p.add_argument("--block-step", type=int, default=None, help="Initial block step (adaptive may change it)")
-    p.add_argument("--reorg-window", type=int, default=64, help="Blocks to re-scan for reorg safety")
-    p.add_argument("--log-level", default="INFO", choices=["DEBUG","INFO","WARN","ERROR"])
+    p.add_argument(
+        "--block-step", type=int, default=None, help="Initial block step (adaptive may change it)"
+    )
+    p.add_argument(
+        "--reorg-window", type=int, default=64, help="Blocks to re-scan for reorg safety"
+    )
+    p.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARN", "ERROR"])
     return p
 
 
@@ -56,9 +60,9 @@ async def amain(args) -> int:
     cfg = ConfigurationManager()
     db = DatabaseManager()
 
-    proc = HarvestProcessor(cfg=cfg, db=db,
-                            reorg_window=args.reorg_window,
-                            default_step=args.block_step)
+    proc = HarvestProcessor(
+        cfg=cfg, db=db, reorg_window=args.reorg_window, default_step=args.block_step
+    )
 
     cycle = 0
     while not _shutdown.is_set():
@@ -79,18 +83,26 @@ async def amain(args) -> int:
         start_override = args.start_block
         end_override = args.end_block or head
 
-        stats = await proc.process_wallets(wallets=wallets,
-                                           start_override=start_override,
-                                           end_override=end_override)
+        stats = await proc.process_wallets(
+            wallets=wallets, start_override=start_override, end_override=end_override
+        )
 
-        LOG.info("📊 Cycle stats: wallets=%d blocks=%d tx=%d logs=%d traces=%d step=%s took=%.2fs",
-                 stats.wallet_count, stats.blocks, stats.txs, stats.logs, stats.traces,
-                 stats.block_step, stats.elapsed)
+        LOG.info(
+            "📊 Cycle stats: wallets=%d blocks=%d tx=%d logs=%d traces=%d step=%s took=%.2fs",
+            stats.wallet_count,
+            stats.blocks,
+            stats.txs,
+            stats.logs,
+            stats.traces,
+            stats.block_step,
+            stats.elapsed,
+        )
 
         if args.once:
             break
 
-        # small pause to be nice to providers; adaptive backoff handled inside processor
+        # small pause to be nice to providers; adaptive backoff handled inside
+        # processor
         await asyncio.sleep(1.0)
 
     LOG.info("✅ Runner exiting.")

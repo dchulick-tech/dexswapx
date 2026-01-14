@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import parse_qs, urlparse
 
 # New refactor API
 from dexswapx.api.facade import ApiFacade
@@ -12,6 +12,7 @@ from dexswapx.api.facade import ApiFacade
 @dataclass
 class _ShimResponse:
     """Minimal shape that processors expect."""
+
     is_success: bool = True
     data: Optional[Dict[str, Any]] = None
     status: int = 200
@@ -69,11 +70,15 @@ class ApiShim:
                 return _ShimResponse(is_success=True, data={"pairs": pairs})
 
             # If some other DS path shows up, surface a clear error
-            return _ShimResponse(is_success=False, error=f"Unsupported DexScreener path: {parsed.path}", status=400)
+            return _ShimResponse(
+                is_success=False, error=f"Unsupported DexScreener path: {parsed.path}", status=400
+            )
 
         # Everything else should be migrated to explicit facade calls;
         # keeping this explicit helps spot stragglers.
-        return _ShimResponse(is_success=False, error=f"Unsupported provider: {provider}", status=400)
+        return _ShimResponse(
+            is_success=False, error=f"Unsupported provider: {provider}", status=400
+        )
 
     # ------------------------------------------------------------------ #
     # Legacy LCW helper used by TokenProcessor
@@ -85,6 +90,8 @@ class ApiShim:
         platform: str = "SONIC",
         currency: str = "USD",
     ) -> Optional[Dict[str, Any]]:
-        # New facade method: get_token_quote(address=..., platform=..., currency=...)
-        return await self.facade.get_token_quote(address=address, platform=platform, currency=currency)
-
+        # New facade method: get_token_quote(address=..., platform=...,
+        # currency=...)
+        return await self.facade.get_token_quote(
+            address=address, platform=platform, currency=currency
+        )

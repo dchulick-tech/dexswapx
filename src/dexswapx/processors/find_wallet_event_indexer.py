@@ -1,19 +1,23 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
+
+import hashlib
+import json
+import logging  # ← add this
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Tuple
-import json, time
-import logging, hashlib   # ← add this
 
-
-from dexswapx.database.mysql.runners.find_wallet_runner_crud import FindWalletRunnerCrud
 from dexswapx.core.integration import get_config_manager
+from dexswapx.database.mysql.runners.find_wallet_runner_crud import FindWalletRunnerCrud
 from dexswapx.utils.formatters import _to_addr20
 
 WALLETY_EVENTS = {"Transfer", "Swap", "Mint", "Burn"}
 
+
 def _utc_ts() -> int:
     return int(time.time())
+
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,7 @@ def _to_int_rows(res: Any) -> int:
             pass
     return 0
 
+
 def _normalize_abi_items(abi: Any) -> List[Dict[str, Any]]:
     """
     Accepts either: a bare ABI list or an object with 'abi' (or 'result') field.
@@ -46,18 +51,22 @@ def _normalize_abi_items(abi: Any) -> List[Dict[str, Any]]:
         abi = abi.get("abi") or abi.get("result") or []
     return abi if isinstance(abi, list) else []
 
+
 def _keccak_selector_4(func_signature: str) -> bytes:
     # keccak256(name(types))[:4]  (Ethereum Keccak, not SHA3-256)
     try:
         from eth_utils import keccak
+
         return keccak(text=func_signature)[:4]
     except Exception:
         # Fallback to pysha3 or Crypto Keccak if eth_utils is missing
         try:
             from sha3 import keccak_256  # pip install pysha3
+
             return keccak_256(func_signature.encode("utf-8")).digest()[:4]
         except Exception:
             from Crypto.Hash import keccak  # pip install pycryptodome
+
             k = keccak.new(digest_bits=256)
             k.update(func_signature.encode("utf-8"))
             return k.digest()[:4]
@@ -68,14 +77,17 @@ def _keccak_topic0(name: str, input_types: List[str]) -> bytes:
     sig = f"{name}({','.join(input_types)})"
     try:
         from eth_utils import keccak
+
         return keccak(text=sig)
     except Exception:
         # Fallbacks that still compute *Keccak*, not SHA3-256
         try:
-            from sha3 import keccak_256   # pysha3
+            from sha3 import keccak_256  # pysha3
+
             return keccak_256(sig.encode("utf-8")).digest()
         except Exception:
             from Crypto.Hash import keccak  # pycryptodome
+
             k = keccak.new(digest_bits=256)
             k.update(sig.encode("utf-8"))
             return k.digest()
@@ -92,6 +104,7 @@ class EventFact:
     EsfAddrParamPosJson: Optional[str]
     EsfQueue: int  # 10 FAST, 20 NORMAL, 30 DEEP, 90 SKIP
 
+
 class FindWalletEventIndexer:
     """
     Runner-owned component. No SQL here.
@@ -99,12 +112,12 @@ class FindWalletEventIndexer:
     """
 
     def __init__(self, crud, logger, get_config):
-        self.crud = crud                 # find_wallet_runner_crud.py
+        self.crud = crud  # find_wallet_runner_crud.py
         self.logger = logger
         self.get_config = get_config
 
-        self.cfg_version_key   = "event_indexer_version"
-        self.cfg_last_run_key  = "event_indexer_last_run_ts"
+        self.cfg_version_key = "event_indexer_version"
+        self.cfg_last_run_key = "event_indexer_last_run_ts"
 
         self.version = int(self.get_config(self.cfg_version_key, 1))
         self.abi_fetch_limit = int(self.get_config("fw_event_indexer_abi_fetch_limit", 500))
@@ -113,15 +126,14 @@ class FindWalletEventIndexer:
         # Aliases / additional flags used later in run_once()
         # 1) Keep backward-compat: run_once() checks this name
         self.sync_event_heuristics = self.sync_heuristics
-        
+
         # 3) Optional mirror FSF → FunctionHeuristics (defaults on)
-        self.sync_fsf_to_fh = bool(
-            self.get_config("fw_event_indexer_sync_fsf_to_fh", 1)
-        )
+        self.sync_fsf_to_fh = bool(self.get_config("fw_event_indexer_sync_fsf_to_fh", 1))
+
     # ---- Public API ----
     # module: dexswapx/processors/find_wallet_event_indexer.py
     # class: FindWalletEventIndexer
-    
+
     def run_once(self) -> Dict[str, int]:
         """
         Event pass only (ABIs → ESF) plus sidecar marking/backfill.
@@ -137,36 +149,42 @@ class FindWalletEventIndexer:
             "sp_heuristics_backfill_runs": 0,
             "scp_needstx_flagged": 0,
         }
-    
+
         self.logger.info("event_indexer: start (version=%s)", self.version)
-    
+
         # 1) Load ABIs
         abi_rows = self._select_contract_abis_since(self.abi_fetch_limit) or []
         self.logger.info("event_indexer: abi_rows (abi_rows=%d)", len(abi_rows))
         counters["abi_rows_scanned"] = len(abi_rows)
-    
+
         # 2) Upsert ESF from events
         if abi_rows:
             try:
                 event_facts = self._extract_event_facts(abi_rows) or []
-                self.logger.info("event_indexer: _extract_event_facts (event_facts=%d)", len(event_facts))
+                self.logger.info(
+                    "event_indexer: _extract_event_facts (event_facts=%d)", len(event_facts)
+                )
 
                 esf_aff = 0
                 if event_facts:
                     esf_aff = int(self.crud.upsert_event_signature_facts(event_facts) or 0)
-                    self.logger.info("event_indexer: upsert_event_signature_facts (esf_aff=%d)", esf_aff)
-                    
+                    self.logger.info(
+                        "event_indexer: upsert_event_signature_facts (esf_aff=%d)", esf_aff
+                    )
+
                 counters["esf_upserts"] = esf_aff
             except Exception as ex:
                 self.logger.info("event_indexer: ESF upsert failed: %s", ex)
-    
+
         # 3) Mark from ESF (ABI-based signals) in chunks
         total = 0
         while True:
             try:
-                self.logger.debug("event_indexer: Before(chunk=%s)", self.update_chunk)                                
+                self.logger.debug("event_indexer: Before(chunk=%s)", self.update_chunk)
                 affected = self.crud.mark_sidecar_from_esf(limit=self.update_chunk)
-                self.logger.debug("event_indexer: ESF batch affected=%s (chunk=%s)", affected, self.update_chunk)                
+                self.logger.debug(
+                    "event_indexer: ESF batch affected=%s (chunk=%s)", affected, self.update_chunk
+                )
             except Exception as ex:
                 self.logger.debug("event_indexer: mark_sidecar_from_esf error: %s", ex)
                 break
@@ -175,7 +193,8 @@ class FindWalletEventIndexer:
             total += int(affected)
         counters["scp_marked_by_abi"] = total
 
-        # 4) Heuristics backfill via stored proc (must honor ScpHeuristics=0 internally)
+        # 4) Heuristics backfill via stored proc (must honor ScpHeuristics=0
+        # internally)
         try:
             self.crud.backfill_sidecar_from_heuristics_sp(
                 chunk_size=self.update_chunk,
@@ -188,13 +207,16 @@ class FindWalletEventIndexer:
         except Exception as ex:
             self.logger.debug("event_indexer: SP heuristics backfill skipped: %s", ex)
 
-        # 5) Heuristics CRUD pass (WHERE ScpHeuristics=0) in chunks — idempotent
+        # 5) Heuristics CRUD pass (WHERE ScpHeuristics=0) in chunks —
+        # idempotent
         total = 0
         while True:
             try:
-                self.logger.debug("event_indexer: Before (chunk=%s)", self.update_chunk)                                
+                self.logger.debug("event_indexer: Before (chunk=%s)", self.update_chunk)
                 affected = self.crud.mark_sidecar_from_heuristics(limit=self.update_chunk)
-                self.logger.debug("event_indexer: EH batch affected=%s (chunk=%s)", affected, self.update_chunk)                
+                self.logger.debug(
+                    "event_indexer: EH batch affected=%s (chunk=%s)", affected, self.update_chunk
+                )
             except Exception as ex:
                 self.logger.debug("event_indexer: mark_sidecar_from_heuristics error: %s", ex)
                 break
@@ -202,21 +224,27 @@ class FindWalletEventIndexer:
                 break
             total += int(affected)
         counters["scp_marked_by_heuristics"] = total
-    
+
         # 6) Flag rows that still need full tx
         try:
-            counters["scp_needstx_flagged"] = int(self.crud.flag_needstx_for_unmatched_events() or 0)
+            counters["scp_needstx_flagged"] = int(
+                self.crud.flag_needstx_for_unmatched_events() or 0
+            )
         except Exception as ex:
             self.logger.debug("event_indexer: needstx flagging skipped: %s", ex)
-    
+
         self.logger.info(
             "event_indexer: done abi=%d esf=%d eh=%d scp_abi=%d scp_eh=%d sp_backfill=%d scp_needstx=%d",
-            counters["abi_rows_scanned"], counters["esf_upserts"], counters["eh_upserts"],
-            counters["scp_marked_by_abi"], counters["scp_marked_by_heuristics"],
-            counters["sp_heuristics_backfill_runs"], counters["scp_needstx_flagged"],
+            counters["abi_rows_scanned"],
+            counters["esf_upserts"],
+            counters["eh_upserts"],
+            counters["scp_marked_by_abi"],
+            counters["scp_marked_by_heuristics"],
+            counters["sp_heuristics_backfill_runs"],
+            counters["scp_needstx_flagged"],
         )
         return counters
-    
+
     # ---------- internals ----------
     def _select_contract_abis_since(
         self,
@@ -230,12 +258,13 @@ class FindWalletEventIndexer:
         limit = int(limit or 500)
         if limit <= 0:
             limit = 500
-    
+
         self.logger.info(
             "event_indexer: _select_contract_abis_since limit=%d since=%s",
-            limit, last_updated_unix,
+            limit,
+            last_updated_unix,
         )
-    
+
         rows: list | None = None
         try:
             # Prefer the CRUD method that takes (limit, last_updated_unix)
@@ -246,24 +275,25 @@ class FindWalletEventIndexer:
         except Exception as ex:
             self.logger.debug("event_indexer: select_contract_abis_since failed: %s", ex)
             rows = []
-    
+
         # Normalize result to a list[dict]
         rows = getattr(rows, "rows", rows) or []
         if not isinstance(rows, list):
             rows = list(rows) if hasattr(rows, "__iter__") else []
-    
+
         out: List[Dict[str, Any]] = []
         for r in rows:
             if isinstance(r, dict):
                 if r.get("CaAbiJson") is not None:
                     out.append(r)
             else:
-                # tuple fallback: (CaKey, CaAddress, CaAbiJson, CaUpdatedAt, ...)
+                # tuple fallback: (CaKey, CaAddress, CaAbiJson, CaUpdatedAt,
+                # ...)
                 try:
                     out.append({"CaAbiJson": r[2]})
                 except Exception:
                     continue
-    
+
         self.logger.info("event_indexer: fetched %d ABI rows", len(out))
         return out
 
@@ -276,26 +306,26 @@ class FindWalletEventIndexer:
         """
         if not t:
             return ""
-    
-        # Split off array suffix(es): e.g., "tuple[][2]" -> base="tuple", suffix="[][2]"
+
+        # Split off array suffix(es): e.g., "tuple[][2]" -> base="tuple",
+        # suffix="[][2]"
         base, suffix = t, ""
         while base.endswith("]"):
             i = base.rfind("[")
             suffix = base[i:] + suffix
             base = base[:i]
-    
+
         if base == "uint":
             base = "uint256"
         elif base == "int":
             base = "int256"
-    
+
         if base == "tuple":
             comps = (input_item or {}).get("components") or []
             comp_types = [self._canon_type(c.get("type", ""), c) for c in comps]
             base = f"({','.join(comp_types)})"
-    
-        return base + suffix
 
+        return base + suffix
 
     def _extract_event_facts(self, abi_rows: Iterable[Dict[str, Any]]) -> List[EventFact]:
         out: List[EventFact] = []
@@ -308,69 +338,69 @@ class FindWalletEventIndexer:
             except Exception as ex:
                 self.logger.debug("event_indexer: bad ABI JSON skipped err=%s", ex)
                 continue
-    
+
             items = _normalize_abi_items(abi)
             for item in items:
                 if (item or {}).get("type") != "event":
                     continue
                 name = item.get("name", "")
                 inputs = item.get("inputs", []) or []
-    
+
                 # Canonicalize types for tuples/arrays and uint/int
                 types = [self._canon_type(i.get("type", ""), i) for i in inputs]
-    
+
                 indexed = sum(1 for i in inputs if i.get("indexed") is True)
-    
-                # Detect any address anywhere (top-level or nested tuple/arrays)
+
+                # Detect any address anywhere (top-level or nested
+                # tuple/arrays)
                 def _has_addr(x: dict) -> bool:
                     t = x.get("type", "") or ""
                     # Handle arrays: peel [] suffixes
                     base = t
                     while base.endswith("]"):
-                        base = base[:base.rfind("[")]
+                        base = base[: base.rfind("[")]
                     if base == "tuple":
                         for c in x.get("components") or []:
                             if _has_addr(c):
                                 return True
                         return False
                     return base.startswith("address")
-    
+
                 has_addr_any = any(_has_addr(i) for i in inputs)
-    
+
                 # Top-level positions that are exactly address or address[]
                 addr_pos = []
                 for idx, i in enumerate(inputs):
-                    t = (i.get("type") or "")
+                    t = i.get("type") or ""
                     base = t
                     while base.endswith("]"):
-                        base = base[:base.rfind("[")]
+                        base = base[: base.rfind("[")]
                     if base == "address":
                         addr_pos.append(idx)
-    
+
                 has_addr = 1 if has_addr_any else 0
                 likely = 1 if name in WALLETY_EVENTS else 0
                 queue = 10 if likely else (20 if has_addr else 90)
-    
+
                 # Canonical signature: Name(type1,type2,...) with no spaces
                 topic0 = _keccak_topic0(name, types)
-    
-                out.append(EventFact(
-                    EsfTopic0=topic0,
-                    EsfEventName=name[:96],
-                    EsfParamCount=len(inputs),
-                    EsfIndexedCount=indexed,
-                    EsfHasAddr=has_addr,
-                    EsfLikelyWallet=likely,
-                    EsfAddrParamPosJson=(json.dumps(addr_pos) if addr_pos else None),
-                    EsfQueue=queue,
-                ))
+
+                out.append(
+                    EventFact(
+                        EsfTopic0=topic0,
+                        EsfEventName=name[:96],
+                        EsfParamCount=len(inputs),
+                        EsfIndexedCount=indexed,
+                        EsfHasAddr=has_addr,
+                        EsfLikelyWallet=likely,
+                        EsfAddrParamPosJson=(json.dumps(addr_pos) if addr_pos else None),
+                        EsfQueue=queue,
+                    )
+                )
         self.logger.info("event_indexer: _extract_event_facts %d", len(out))
         return out
 
 
-
-
-    
 class FunctionFact(dict):
     """
     Minimal DTO for function heuristics upsert.
@@ -382,11 +412,22 @@ class FunctionFact(dict):
       - is_router_like (int 0/1)
       - likely_wallet (int 0/1)
     """
+
     __slots__ = ()
 
 
 _RECIPIENT_NAMES = {"to", "recipient", "owner", "spender"}
-_ROUTER_HINTS = {"swap", "addliquidity", "removeliquidity", "exactinput", "exactoutput", "mint", "collect", "multicall"}
+_ROUTER_HINTS = {
+    "swap",
+    "addliquidity",
+    "removeliquidity",
+    "exactinput",
+    "exactoutput",
+    "mint",
+    "collect",
+    "multicall",
+}
+
 
 class FunctionIndexer:
     """
@@ -398,12 +439,17 @@ class FunctionIndexer:
         self.crud = crud
         self.cfg = config or get_config_manager()
         self.logger = logger_ or logging.getLogger(__name__).getChild(self.__class__.__name__)
-    
+
         # Match the attribute name used later in run_once()
-        self.abi_fetch_limit = int(self.cfg.get("fw_func_idx_abi_fetch_limit", 500))         
+        self.abi_fetch_limit = int(self.cfg.get("fw_func_idx_abi_fetch_limit", 500))
         self.update_chunk = int(self.cfg.get("fw_func_idx_update_chunk", 100000))
-        self.sync_enabled = str(self.cfg.get("fw_func_idx_sync_heuristics", "1")) in ("1", "true", "yes", "on")
-        
+        self.sync_enabled = str(self.cfg.get("fw_func_idx_sync_heuristics", "1")) in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
+
     # ---- ABI pull (reuse whatever you have to page) -----------------
     def _pull_abis(self, limit: int) -> List[Dict]:
         """
@@ -412,7 +458,7 @@ class FunctionIndexer:
         try:
             res = self.crud.select_contract_abis_since(limit)
             self.logger.info("_pull_abis: res %d", len(res))
-            
+
             rows = getattr(res, "rows", res) or []
             # Normalize to a list[dict] with CaAbiJson
             out = []
@@ -423,9 +469,11 @@ class FunctionIndexer:
                     # if some executors return tuples, map minimally
                     d = {}
                     try:
-                        d["CaAbiJson"] = r["CaAbiJson"]  # may raise if not mapping
+                        # may raise if not mapping
+                        d["CaAbiJson"] = r["CaAbiJson"]
                     except Exception:
-                        # best effort: assume order (CaKey, CaAddress, CaAbiJson, CaUpdatedAt)
+                        # best effort: assume order (CaKey, CaAddress,
+                        # CaAbiJson, CaUpdatedAt)
                         try:
                             d["CaAbiJson"] = r[2]
                         except Exception:
@@ -433,7 +481,8 @@ class FunctionIndexer:
                     out.append(d)
             return out
         except Exception:
-            # conservative fallback using the real attribute name: executor (not exec)
+            # conservative fallback using the real attribute name: executor
+            # (not exec)
             sql = """
                 SELECT CaAbiJson
                 FROM ContractABIs
@@ -461,10 +510,9 @@ class FunctionIndexer:
             return PS.NEED_DECODE.value
         return PS.PENDING.value
 
-    
     def state_for_decode_start(self) -> str:
         return PS.WORK_DECODE.value
-    
+
     def next_state_after_decode(self, decoded_ok: bool, needs_trace: bool, needs_tx: bool) -> str:
         if not decoded_ok:
             return PS.FAILED.value
@@ -478,16 +526,16 @@ class FunctionIndexer:
         if needs_trace:
             return PS.NEED_FETCH_TRACE.value
         return PS.COMPLETED.value
-    
+
     def state_for_trace_start(self) -> str:
         return PS.WORK_FETCH_TRACE.value
-    
+
     def next_state_after_trace(self, ok: bool) -> str:
         return PS.COMPLETED.value if ok else PS.FAILED.value
 
     # module: dexswapx/processors/find_wallet_event_indexer.py
     # class: FunctionIndexer
-    
+
     def run_once(self) -> Dict[str, int]:
         """
         Function pass (ABIs → FSF, optional FSF→FH).
@@ -498,7 +546,7 @@ class FunctionIndexer:
             "fsf_upserts": 0,
             "fh_upserts": 0,
         }
-    
+
         # 0) Start + config
         try:
             fetch_limit = int(self.abi_fetch_limit or 500)
@@ -506,15 +554,15 @@ class FunctionIndexer:
             fetch_limit = 500
         if fetch_limit <= 0:
             fetch_limit = 500
-    
+
         self.logger.info("function_indexer: start (limit=%d)", fetch_limit)
-    
+
         # Watermark (persisted via config manager) — UNIX seconds
         try:
             last_updated_unix = int(self.cfg.get("fw.func_idx.last_abi_updated_at", 0) or 0)
         except Exception:
             last_updated_unix = 0
-    
+
         # 1) Pull ABIs updated since watermark (normalize to list[dict])
         try:
             if hasattr(self.crud, "select_contract_abis_since"):
@@ -528,16 +576,16 @@ class FunctionIndexer:
         except Exception as ex:
             self.logger.debug("function_indexer: ABI select failed: %s", ex)
             abi_rows = []
-            
+
         counters["abi_rows_scanned"] = len(abi_rows)
 
         if not isinstance(abi_rows, list):
             abi_rows = getattr(abi_rows, "rows", abi_rows)
             if not isinstance(abi_rows, list):
                 abi_rows = list(abi_rows) if hasattr(abi_rows, "__iter__") else []
-        
+
         self.logger.info("function_indexer: ABI abi_rows: %d", len(abi_rows))
-    
+
         # 2) Extract function facts from ABIs
         try:
             facts: List[Dict[str, Any]] = self._extract_function_facts(abi_rows) or []
@@ -545,7 +593,7 @@ class FunctionIndexer:
         except Exception as fx:
             self.logger.info("function_indexer: _extract_function_facts failed: %s", fx)
             facts = []
-        
+
         # 3) Dedupe by (selector4, name)
         if facts:
             seen = set()
@@ -556,20 +604,23 @@ class FunctionIndexer:
                     seen.add(key)
                     deduped.append(f)
             if len(deduped) != len(facts):
-                self.logger.info("function_indexer: before dedup=%d after=%d", len(facts), len(deduped))
+                self.logger.info(
+                    "function_indexer: before dedup=%d after=%d", len(facts), len(deduped)
+                )
             facts = deduped
-    
+
         # 4) Upsert into FunctionSignatureFacts
         if facts:
             try:
                 res = self.crud.upsert_function_signature_facts(facts)
-                # compat: accept either an object with .successful_rows or a plain int rowcount
+                # compat: accept either an object with .successful_rows or a
+                # plain int rowcount
                 affected = getattr(res, "successful_rows", res if isinstance(res, int) else 0)
                 counters["fsf_upserts"] = int(affected)
                 self.logger.info("function_indexer: upserted FSF=%d", counters["fsf_upserts"])
             except Exception as ux:
                 self.logger.info("function_indexer: upsert_function_signature_facts failed: %s", ux)
-    
+
         # 5) Optional FSF → FunctionHeuristics mirror
         try:
             fh = self.crud.sync_fsf_to_function_heuristics()
@@ -577,9 +628,9 @@ class FunctionIndexer:
             self.logger.info("function_indexer: synced FSF→FH=%d", counters["fh_upserts"])
         except Exception as hx:
             self.logger.info("function_indexer: sync_fsf_to_function_heuristics failed: %s", hx)
-    
+
         return counters
-    
+
     def _extract_function_facts(self, abi_rows: Iterable[Dict[str, Any]]) -> List[FunctionFact]:
         out: List[FunctionFact] = []
         for row in abi_rows:
@@ -611,13 +662,15 @@ class FunctionIndexer:
                 likely_user = 1 if (has_addr and len(types) <= 5) else 0
                 queue = 10 if (likely_user and len(types) <= 2) else 20
 
-                out.append(FunctionFact(
-                    FsfSelector4=selector4,
-                    FsfFuncName=name,
-                    FsfParamCount=len(types),
-                    FsfHasAddr=has_addr,
-                    FsfAddrParamPosJson=json.dumps(addr_pos) if addr_pos else None,
-                    FsfLikelyWallet=likely_user,
-                    FsfQueue=queue,
-                ))
+                out.append(
+                    FunctionFact(
+                        FsfSelector4=selector4,
+                        FsfFuncName=name,
+                        FsfParamCount=len(types),
+                        FsfHasAddr=has_addr,
+                        FsfAddrParamPosJson=json.dumps(addr_pos) if addr_pos else None,
+                        FsfLikelyWallet=likely_user,
+                        FsfQueue=queue,
+                    )
+                )
         return out

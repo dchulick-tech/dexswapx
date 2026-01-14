@@ -1,9 +1,11 @@
 # Author: acg
-# Phase 3: TTL cache + light error taxonomy + tiny retry helper (no external deps)
+# Phase 3: TTL cache + light error taxonomy + tiny retry helper (no
+# external deps)
 from __future__ import annotations
-from typing import Callable, Dict, Tuple, Any, Optional
-import time
+
 import random
+import time
+from typing import Any, Callable, Dict, Optional, Tuple
 
 
 # -------------------------
@@ -26,7 +28,9 @@ class RateLimitError(Exception):
 
 
 class ApiResponseError(Exception):
-    def __init__(self, provider: str, endpoint: str, code: Any | None = None, message: str | None = None):
+    def __init__(
+        self, provider: str, endpoint: str, code: Any | None = None, message: str | None = None
+    ):
         super().__init__(f"ApiResponseError({provider}.{endpoint}) code={code} msg={message}")
         self.provider = provider
         self.endpoint = endpoint
@@ -39,6 +43,7 @@ class ApiResponseError(Exception):
 # -------------------------
 class TTLCache:
     """Very small in-memory TTL cache. Not threadsafe; good enough for unit tests & single-process runners."""
+
     def __init__(self):
         # key -> (expires_at, value)
         self._store: Dict[str, Tuple[float, Any]] = {}
@@ -103,10 +108,9 @@ def retry(
             if isinstance(e, RateLimitError) and e.retry_after_s:
                 delay = max(delay, float(e.retry_after_s))
             if jitter:
-                delay *= (0.8 + 0.4 * random.random())  # jitter in [0.8, 1.2)
+                delay *= 0.8 + 0.4 * random.random()  # jitter in [0.8, 1.2)
             if on_retry:
                 on_retry(i, e)
             time.sleep(delay)
     assert last_exc is not None
     raise last_exc
-

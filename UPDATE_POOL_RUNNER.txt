@@ -1,0 +1,69 @@
+#!/bin/bash
+# Update pool_runner.py log_error_to_db to match actual ErrorLog schema
+
+cat << 'EOF'
+# ============================================================================
+# Updated log_error_to_db function for pool_runner.py
+# Matches actual ErrorLog schema (ElSource, ElErrorType, ElFirstOccurredAt, etc.)
+# ============================================================================
+
+Replace the existing log_error_to_db function in pool_runner.py with this:
+
+def log_error_to_db(
+    db,
+    component: str,
+    message: str,
+    stack_trace: Optional[str],
+    logger
+) -> None:
+    """
+    Log error to ErrorLog table.
+    
+    Args:
+        db: Database manager
+        component: Component/source where error occurred
+        message: Error message
+        stack_trace: Stack trace (optional)
+        logger: Logger instance
+    """
+    try:
+        import uuid
+        
+        sql = """
+            INSERT INTO ErrorLog (
+                ElErrorId, ElErrorType, ElSource, ElSeverity,
+                ElMessage, ElStackTrace
+            ) VALUES (%s, %s, %s, %s, %s, %s)
+        """
+        
+        error_id = str(uuid.uuid4())
+        
+        db.execute_non_query(sql, (
+            error_id,
+            'system_error',  # Default error type
+            component,       # Maps to ElSource
+            'ERROR',         # Severity (should be 'high' or 'critical' based on enum)
+            message,
+            stack_trace
+        ))
+        
+    except Exception as e:
+        # Don't fail if logging fails
+        logger.debug(f"Failed to log error to database: {e}")
+
+
+# ============================================================================
+# USAGE:
+# ============================================================================
+
+1. Update pool_runner.py on USB:
+   /Volumes/SAMDATA/CALLIDUS/DEFI_DEV/projects/dexswapx_source/src/runners/pool_runner.py
+
+2. Sync to local:
+   cd ~/Wing/Sonic/Dex
+   ./sync_from_usb.sh
+
+3. Run tests:
+   pytest -v
+
+EOF

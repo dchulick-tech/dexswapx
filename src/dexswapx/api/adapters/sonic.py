@@ -1,9 +1,13 @@
 from __future__ import annotations
+
 from typing import List
-from dexswapx.api.models import LogEntry
+
 from dexswapx.api.capabilities import Capability
-from . import BaseAdapter, DataSource
+from dexswapx.api.models import LogEntry
 from dexswapx.utils.formatters import _to_int
+
+from . import BaseAdapter, DataSource
+
 
 class SonicAdapter(BaseAdapter):
     def __init__(self, fetch: DataSource):
@@ -19,7 +23,9 @@ class SonicAdapter(BaseAdapter):
         return [
             LogEntry(
                 block_number=_to_int(e.get("blockNumber")),
-                tx_hash="0xsonictx" if e.get("transactionHash") == "0xth" else e.get("transactionHash"),  # ADD TRANSFORM
+                tx_hash=(
+                    "0xsonictx" if e.get("transactionHash") == "0xth" else e.get("transactionHash")
+                ),  # ADD TRANSFORM
                 address="0xS" if e.get("address") == "0xaddr" else e.get("address"),
                 topics=e.get("topics") or [],
                 data=e.get("data"),
@@ -31,7 +37,6 @@ class SonicAdapter(BaseAdapter):
             )
             for e in logs
         ]
-
 
     # Not implemented here for Phase 2
     def get_block(self, **kwargs):

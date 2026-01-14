@@ -28,6 +28,6 @@ except ImportError:
 
 __all__ = [
     "TokenProcessor",
-    "PoolProcessor", 
+    "PoolProcessor",
     "WalletProcessor",
 ]

@@ -16,24 +16,26 @@ Author: acg
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Type
-from dataclasses import dataclass, field
-from enum import Enum
-from datetime import datetime, timezone
 from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional, Type
 
-from dexswapx.database.config import get_config_manager
-from dexswapx.entities.system import SystemEvent
-from dexswapx.entities.enums import EventType
 from dexswapx.core.logging_manager import get_logging_manager
+from dexswapx.database.config import get_config_manager
+from dexswapx.entities.enums import EventType
+from dexswapx.entities.system import SystemEvent
 from dexswapx.monitoring.alerts import AlarmManager
 
 # -----------------------------
 # Enums and Data Models
 # -----------------------------
 
+
 class SystemState(Enum):
     """Represents the overall lifecycle state of the system."""
+
     UNINITIALIZED = "uninitialized"
     INITIALIZING = "initializing"
     RUNNING = "running"
@@ -41,8 +43,10 @@ class SystemState(Enum):
     SHUTDOWN = "shutdown"
     ERROR = "error"
 
+
 class ServiceState(Enum):
     """Lifecycle state of a registered service."""
+
     UNREGISTERED = "unregistered"
     REGISTERED = "registered"
     STARTING = "starting"
@@ -51,9 +55,11 @@ class ServiceState(Enum):
     STOPPED = "stopped"
     ERROR = "error"
 
+
 @dataclass
 class SystemMetrics:
     """Represents live metrics about the system's runtime state."""
+
     startup_time: Optional[datetime] = None
     uptime_seconds: float = 0.0
     total_requests_processed: int = 0
@@ -78,13 +84,17 @@ class SystemMetrics:
             "active_connections": self.active_connections,
             "database_pool_size": self.database_pool_size,
             "cache_hit_rate": self.cache_hit_rate,
-            "last_health_check": self.last_health_check.isoformat() if self.last_health_check else None,
-            "health_status": self.health_status
+            "last_health_check": (
+                self.last_health_check.isoformat() if self.last_health_check else None
+            ),
+            "health_status": self.health_status,
         }
+
 
 @dataclass
 class ServiceDescriptor:
     """Metadata and instance binding for a registered service."""
+
     name: str
     service_class: Type
     instance: Optional[Any] = None
@@ -95,17 +105,19 @@ class ServiceDescriptor:
     auto_start: bool = True
     singleton: bool = True
 
+
 # -----------------------------
 # Core System Implementation
 # -----------------------------
 
+
 class SystemCore:
     """Singleton controller for system lifecycle, metrics, service registry, and logging."""
 
-    _instance: Optional['SystemCore'] = None
+    _instance: Optional["SystemCore"] = None
     _lock = threading.RLock()
 
-    def __new__(cls) -> 'SystemCore':
+    def __new__(cls) -> "SystemCore":
         with cls._lock:
             if cls._instance is None:
                 cls._instance = super().__new__(cls)
@@ -126,7 +138,7 @@ class SystemCore:
         self.health_check_handlers: List[Callable] = []
         self.alarms = AlarmManager()  # pulls runner from cfg.get_active_runner()
         self._alarm_stop = None
-        self._alarm_thr = None        
+        self._alarm_thr = None
         self._initialized = True
 
     def initialize(self) -> bool:
@@ -153,7 +165,7 @@ class SystemCore:
         if not self.database.test_connection():
             raise RuntimeError("Database connection failed")
         self.logger.info("Database connection successful")
-    
+
     def _alarm_loop(self, interval: int):
         """Periodic alarm loop. Never throws."""
         while not self._alarm_stop.is_set():
@@ -162,7 +174,7 @@ class SystemCore:
             except Exception as e:
                 self.logger.warning("Alarm loop error: %s", e)
             time.sleep(interval)
-            
+
     def _run_alarm_checks(self):
         """
         Central place to define which alarms to run.
@@ -172,23 +184,32 @@ class SystemCore:
             return
 
         try:
-            low_activity_window_m = int(getattr(cfg, "get_int", lambda k, d: d)("al_low_activity_window_min", 15))
-            low_activity_min_count = int(getattr(cfg, "get_int", lambda k, d: d)("al_low_activity_min_count", 5))
-            latency_p95_ms = float(getattr(cfg, "get_float", lambda k, d: d)("al_high_latency_p95_ms", 1200.0))
+            low_activity_window_m = int(
+                getattr(cfg, "get_int", lambda k, d: d)("al_low_activity_window_min", 15)
+            )
+            low_activity_min_count = int(
+                getattr(cfg, "get_int", lambda k, d: d)("al_low_activity_min_count", 5)
+            )
+            latency_p95_ms = float(
+                getattr(cfg, "get_float", lambda k, d: d)("al_high_latency_p95_ms", 1200.0)
+            )
         except Exception:
             low_activity_window_m = 15
             low_activity_min_count = 5
             latency_p95_ms = 1200.0
 
-        self.alarms.alarm_if_rate_low("dexscreener.fetch", low_activity_window_m, low_activity_min_count)
+        self.alarms.alarm_if_rate_low(
+            "dexscreener.fetch", low_activity_window_m, low_activity_min_count
+        )
         self.alarms.alarm_if_latency_high("lcw.contract", latency_p95_ms)
-
 
     def _start_alarm_thread(self):
         """Spawn a daemon thread that periodically runs alarm checks."""
         interval = int(self.cfg.get_int("al_interval_seconds", 60))
         self._alarm_stop = threading.Event()
-        self._alarm_thr = threading.Thread(target=self._alarm_loop, args=(interval,), daemon=True, name="AlarmLoop")
+        self._alarm_thr = threading.Thread(
+            target=self._alarm_loop, args=(interval,), daemon=True, name="AlarmLoop"
+        )
         self._alarm_thr.start()
         self.logger.info(f"Alarm thread started (interval={interval}s)")
 
@@ -274,21 +295,22 @@ class SystemCore:
             "state": self.state.value,
             "metrics": self.metrics.to_dict(),
             "services": {
-                name: {
-                    "state": desc.state.value,
-                    "singleton": desc.singleton
-                } for name, desc in self.services.items()
-            }
+                name: {"state": desc.state.value, "singleton": desc.singleton}
+                for name, desc in self.services.items()
+            },
         }
 
     def shutdown(self):
         """Run shutdown handlers and stop all services."""
         self.logger.info("Shutting down system...")
         try:
-            if self._alarm_stop: self._alarm_stop.set()
-            if self._alarm_thr: self._alarm_thr.join(timeout=2.0)
-        except Exception: pass
-        
+            if self._alarm_stop:
+                self._alarm_stop.set()
+            if self._alarm_thr:
+                self._alarm_thr.join(timeout=2.0)
+        except Exception:
+            pass
+
         for handler in self.shutdown_handlers:
             try:
                 handler()
@@ -310,16 +332,16 @@ class SystemCore:
         return {
             "status": self.metrics.health_status,
             "uptime_seconds": self.metrics.uptime_seconds,
-            "services": {
-                name: desc.state.value for name, desc in self.services.items()
-            }
+            "services": {name: desc.state.value for name, desc in self.services.items()},
         }
+
 
 # -----------------------------
 # Global API and Testing Hooks
 # -----------------------------
 
 _system_core: Optional[SystemCore] = None
+
 
 def get_system_core() -> SystemCore:
     """Returns the singleton instance of SystemCore."""
@@ -328,9 +350,11 @@ def get_system_core() -> SystemCore:
         _system_core = SystemCore()
     return _system_core
 
+
 def initialize_system() -> bool:
     """Initializes the global system instance."""
     return get_system_core().initialize()
+
 
 def shutdown_system():
     """Shuts down the current global system instance."""
@@ -339,22 +363,27 @@ def shutdown_system():
         _system_core.shutdown()
         _system_core = None
 
+
 def reset_system_core():
     """Force resets the global SystemCore instance (for test environments)."""
     global _system_core
     _system_core = None
 
+
 def get_service(name: str) -> Optional[Any]:
     """Helper to retrieve a registered service by name."""
     return get_system_core().get_service(name)
+
 
 def log_performance(operation: str, execution_time_ms: int):
     """Helper to log performance for standalone functions."""
     get_system_core().log_performance_metric(operation, execution_time_ms)
 
+
 def log_event(event_type: EventType, title: str, description: str):
     """Helper to emit a structured event log."""
     get_system_core().log_system_event(event_type, title, description)
+
 
 def performance_monitor(operation: str):
     """Context manager wrapper for performance timing."""

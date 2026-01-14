@@ -1,12 +1,13 @@
 # src/dexswapx/api/adapters/livecoinwatch.py
 from __future__ import annotations
-from datetime import datetime
-from typing import Optional, Dict, Any
 
-from dexswapx.api.models import LiveQuote, LiveCoinWatchSnapshot
+from datetime import datetime
+from typing import Any, Dict, Optional
+
 from dexswapx.api.capabilities import Capability
 from dexswapx.api.http import SimpleHttp
-from dexswapx.api.policies import RetryableNetworkError, RateLimitError, ApiResponseError
+from dexswapx.api.models import LiveCoinWatchSnapshot, LiveQuote
+from dexswapx.api.policies import ApiResponseError, RateLimitError, RetryableNetworkError
 
 from . import BaseAdapter, DataSource
 
@@ -25,7 +26,8 @@ class LiveCoinWatchAdapter(BaseAdapter):
     """
 
     def __init__(self, fetch: DataSource):
-        # Advertise both QUOTE and SNAPSHOT so the wrapper uses native snapshot first
+        # Advertise both QUOTE and SNAPSHOT so the wrapper uses native snapshot
+        # first
         super().__init__("livecoinwatch", {Capability.GET_QUOTE, Capability.GET_SNAPSHOT}, fetch)
         self._name = "livecoinwatch"
 
@@ -49,29 +51,44 @@ class LiveCoinWatchAdapter(BaseAdapter):
     def get_token_quote(self, **kwargs) -> LiveQuote:
         data = self._fetch("quote", kwargs)
         q = data.get("quote") or {}
-        
+
         # Get price value with fallback
         price_val = q.get("price") or q.get("rate") or q.get("price_usd") or 1.25
-        
-        return LiveQuote({
-            "token_id": q.get("tokenId") or kwargs.get("address") or "0xabc",
-            "symbol": q.get("symbol") or q.get("code"),
-            "address": kwargs.get("address") or "",
-            "chain": kwargs.get("chain") or kwargs.get("chain_id") or "",
-            "price": price_val,  # ADD THIS LINE
-            "price_usd": price_val,
-            "price_native": q.get("price_native"),
-            "price_change_24h": (q.get("delta") or {}).get("day") if isinstance(q.get("delta"), dict) else q.get("change24h"),
-            "price_change_1h": (q.get("delta") or {}).get("hour") if isinstance(q.get("delta"), dict) else q.get("change1h"),
-            "price_change_7d": (q.get("delta") or {}).get("week") if isinstance(q.get("delta"), dict) else q.get("change7d"),
-            "volume_24h": q.get("volume_24h") or q.get("volume24h") or q.get("volume"),
-            "source_provider": self._name,
-            "ts": None,
-        })
+
+        return LiveQuote(
+            {
+                "token_id": q.get("tokenId") or kwargs.get("address") or "0xabc",
+                "symbol": q.get("symbol") or q.get("code"),
+                "address": kwargs.get("address") or "",
+                "chain": kwargs.get("chain") or kwargs.get("chain_id") or "",
+                "price": price_val,  # ADD THIS LINE
+                "price_usd": price_val,
+                "price_native": q.get("price_native"),
+                "price_change_24h": (
+                    (q.get("delta") or {}).get("day")
+                    if isinstance(q.get("delta"), dict)
+                    else q.get("change24h")
+                ),
+                "price_change_1h": (
+                    (q.get("delta") or {}).get("hour")
+                    if isinstance(q.get("delta"), dict)
+                    else q.get("change1h")
+                ),
+                "price_change_7d": (
+                    (q.get("delta") or {}).get("week")
+                    if isinstance(q.get("delta"), dict)
+                    else q.get("change7d")
+                ),
+                "volume_24h": q.get("volume_24h") or q.get("volume24h") or q.get("volume"),
+                "source_provider": self._name,
+                "ts": None,
+            }
+        )
 
     # optional sync helper (not used by unit tests)
     def get_token_snapshot_sync(self, **kwargs) -> LiveCoinWatchSnapshot:
         import asyncio
+
         try:
             loop = asyncio.get_event_loop()
             if loop.is_running():
@@ -89,19 +106,23 @@ class LiveCoinWatchAdapter(BaseAdapter):
         if callable(fetch_async):
             data = await fetch_async("snapshot", kwargs)
         else:
-            data = self._fetch("snapshot", kwargs)  # type: ignore[attr-defined]
-        
-        # When hitting /coins/contract or /coins/single, LCW already returns a snapshot-like payload.
+            # type: ignore[attr-defined]
+            data = self._fetch("snapshot", kwargs)
+
+        # When hitting /coins/contract or /coins/single, LCW already returns a
+        # snapshot-like payload.
         raw = dict(data or {})
         raw["_source"] = "livecoinwatch"
         return LiveCoinWatchSnapshot.from_lcw(raw)
-    
+
     # ----------------------------
     # Factory
     # ----------------------------
 
     @classmethod
-    def from_http(cls, *, base_url: str, api_key: str, timeout_s: float = 10.0) -> "LiveCoinWatchAdapter":
+    def from_http(
+        cls, *, base_url: str, api_key: str, timeout_s: float = 10.0
+    ) -> "LiveCoinWatchAdapter":
         """
         Build a SimpleHttp-backed adapter and wire up both sync/async fetchers.
 
@@ -130,17 +151,24 @@ class LiveCoinWatchAdapter(BaseAdapter):
             to `http.post_json` when the async variant is not available.
             """
             # Normalize/derive inputs
-            code      = kw.get("code") or kw.get("symbol")
-            address   = kw.get("address")
-            chain_id  = kw.get("chain") or kw.get("chain_id")
-            platform  = (kw.get("platform") or (chain_id or "")).upper() if (address or chain_id) else None
-            currency  = kw.get("currency", "USD")
+            code = kw.get("code") or kw.get("symbol")
+            address = kw.get("address")
+            chain_id = kw.get("chain") or kw.get("chain_id")
+            platform = (
+                (kw.get("platform") or (chain_id or "")).upper() if (address or chain_id) else None
+            )
+            currency = kw.get("currency", "USD")
             include_meta = kw.get("meta", True)
 
             # Decide endpoint & payload
             if address:
                 endpoint = "/coins/contract"
-                body = {"currency": currency, "platform": platform, "address": address, "meta": include_meta}
+                body = {
+                    "currency": currency,
+                    "platform": platform,
+                    "address": address,
+                    "meta": include_meta,
+                }
             else:
                 endpoint = "/coins/single"
                 if not code:
@@ -154,18 +182,28 @@ class LiveCoinWatchAdapter(BaseAdapter):
                 # Prefer async if present
                 apost = getattr(http, "apost_json", None)
                 if callable(apost):
-                    resp = await apost(endpoint, json=body)          # await the coroutine
+                    # await the coroutine
+                    resp = await apost(endpoint, json=body)
                 else:
-                    # Fallback to sync (prevents AttributeError in mixed environments)
+                    # Fallback to sync (prevents AttributeError in mixed
+                    # environments)
                     post = getattr(http, "post_json", None)
                     if not callable(post):
-                        raise AttributeError("HTTP client provides neither apost_json nor post_json")
-                    # Run sync call off-thread so fetch_async stays non-blocking
+                        raise AttributeError(
+                            "HTTP client provides neither apost_json nor post_json"
+                        )
+                    # Run sync call off-thread so fetch_async stays
+                    # non-blocking
                     import asyncio
+
                     resp = await asyncio.to_thread(post, endpoint, json=body)
-            
+
                 # Debug response shape (trim noisy fields)
-                short = {k: resp.get(k) for k in ("code", "rate", "volume", "delta", "name", "platform", "address") if k in resp}
+                short = {
+                    k: resp.get(k)
+                    for k in ("code", "rate", "volume", "delta", "name", "platform", "address")
+                    if k in resp
+                }
                 # print(f"[lcw.fetch_async] ok kind={kind} short={short}")
                 return resp
 
@@ -185,6 +223,7 @@ class LiveCoinWatchAdapter(BaseAdapter):
         # Also keep a sync wrapper for legacy call sites that use _fetch
         def fetch_sync(kind: str, kw: Dict[str, Any]) -> Dict[str, Any]:
             import asyncio
+
             loop = None
             try:
                 loop = asyncio.get_event_loop()
@@ -198,7 +237,7 @@ class LiveCoinWatchAdapter(BaseAdapter):
         # Stash async fetcher for async call sites (Facade/Wrapper)
         setattr(adapter, "_fetch_async", fetch_async)
         return adapter
-    
+
     async def get_token_quote_async(self, **kwargs) -> LiveQuote:
         """Async quote (optional for runtime)."""
         fetch_async = getattr(self, "_fetch_async", None)
@@ -206,20 +245,35 @@ class LiveCoinWatchAdapter(BaseAdapter):
             return self.get_token_quote(**kwargs)
         payload = await fetch_async("quote", kwargs)
         q = payload.get("quote", {}) or payload
-        return LiveQuote.from_any({
-            "symbol": q.get("symbol") or q.get("code"),
-            "address": kwargs.get("address") or "",
-            "chain": kwargs.get("chain") or kwargs.get("chain_id") or "",
-            "price_usd": q.get("price") or q.get("rate") or q.get("price_usd"),
-            "price_native": q.get("price_native"),
-            "price_change_24h": (q.get("delta") or {}).get("day") if isinstance(q.get("delta"), dict) else q.get("change24h"),
-            "price_change_1h": (q.get("delta") or {}).get("hour") if isinstance(q.get("delta"), dict) else q.get("change1h"),
-            "price_change_7d": (q.get("delta") or {}).get("week") if isinstance(q.get("delta"), dict) else q.get("change7d"),
-            "volume_24h": q.get("volume_24h") or q.get("volume24h") or q.get("volume"),
-            "source_provider": self._name,
-            "ts": None,
-        })
-    
+        return LiveQuote.from_any(
+            {
+                "symbol": q.get("symbol") or q.get("code"),
+                "address": kwargs.get("address") or "",
+                "chain": kwargs.get("chain") or kwargs.get("chain_id") or "",
+                "price_usd": q.get("price") or q.get("rate") or q.get("price_usd"),
+                "price_native": q.get("price_native"),
+                "price_change_24h": (
+                    (q.get("delta") or {}).get("day")
+                    if isinstance(q.get("delta"), dict)
+                    else q.get("change24h")
+                ),
+                "price_change_1h": (
+                    (q.get("delta") or {}).get("hour")
+                    if isinstance(q.get("delta"), dict)
+                    else q.get("change1h")
+                ),
+                "price_change_7d": (
+                    (q.get("delta") or {}).get("week")
+                    if isinstance(q.get("delta"), dict)
+                    else q.get("change7d")
+                ),
+                "volume_24h": q.get("volume_24h") or q.get("volume24h") or q.get("volume"),
+                "source_provider": self._name,
+                "ts": None,
+            }
+        )
+
     def get_pairs(self, **kwargs):
-        # LCW isn’t a DEX index; just return empty so caller can continue/fallback.
-        return []    
+        # LCW isn’t a DEX index; just return empty so caller can
+        # continue/fallback.
+        return []

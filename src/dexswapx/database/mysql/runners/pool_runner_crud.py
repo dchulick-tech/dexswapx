@@ -1,6 +1,8 @@
 import logging
 from typing import Any, Dict, List, Optional, Sequence, Tuple
+
 from ..executor import MySQLQueryExecutor
+
 
 class PoolRunnerCrud:
     """
@@ -11,9 +13,10 @@ class PoolRunnerCrud:
       - TokenPriceHistory (single + batch)
       - LiveCoinWatch snapshot upsert (delegates to manager if available)
     """
+
     def __init__(self, executor: MySQLQueryExecutor):
         self.e = executor
-        self.logger = logging.getLogger(__name__) or logging.getLogger("pool_runner")     
+        self.logger = logging.getLogger(__name__) or logging.getLogger("pool_runner")
 
     # ---- Tokens (reads) ----
     def pr_get_active_tokens(self, chain_filter: int) -> List[Dict[str, Any]]:
@@ -32,8 +35,16 @@ class PoolRunnerCrud:
         return self.e.execute_query(sql, tuple(params) if params else None).rows
 
     # ---- Pools (upsert) ----
-    def pr_upsert_pool(self, *, pair_address: str, chain_id: int, dex_id: str,
-                       base_token: str, quote_token: str, url: str) -> int:
+    def pr_upsert_pool(
+        self,
+        *,
+        pair_address: str,
+        chain_id: int,
+        dex_id: str,
+        base_token: str,
+        quote_token: str,
+        url: str,
+    ) -> int:
         sql = """
             INSERT INTO Pools
               (PlPairAddress, PlChainId, PlDexId, PlBaseToken, PlQuoteToken, PlUrl, CreatedAt, LastModifiedAt)
@@ -50,7 +61,9 @@ class PoolRunnerCrud:
         return self.e.execute_non_query(sql, params)
 
     # ---- Pool links (batch upsert) ----
-    def pr_insert_pool_links(self, *, pool_key: int, links: Sequence[Tuple[str, str, Optional[str]]]) -> int:
+    def pr_insert_pool_links(
+        self, *, pool_key: int, links: Sequence[Tuple[str, str, Optional[str]]]
+    ) -> int:
         """
         links: sequence of (platform, url, label)
         """
@@ -61,8 +74,11 @@ class PoolRunnerCrud:
             VALUES (%s, 'website', %s, %s, %s, NOW())
             ON DUPLICATE KEY UPDATE Label = VALUES(Label)
         """
-        rows = [(int(pool_key), (platform or "").lower(), url, label)
-                for platform, url, label in links if url]
+        rows = [
+            (int(pool_key), (platform or "").lower(), url, label)
+            for platform, url, label in links
+            if url
+        ]
         # Some executors return an object; normalize to int
         res = self.e.execute_many(sql, rows, commit=True)
         return getattr(res, "affected_rows", res or 0)
@@ -85,7 +101,9 @@ class PoolRunnerCrud:
 
     # ---- Price history ----
 
-    def pr_insert_token_price_history_batch(self, rows: Sequence[Tuple[int, float, Optional[float], Optional[float], str, str]]) -> int:
+    def pr_insert_token_price_history_batch(
+        self, rows: Sequence[Tuple[int, float, Optional[float], Optional[float], str, str]]
+    ) -> int:
         """
         rows: [(token_key, price, volume, market_cap, interval, source), ...]
         """
@@ -97,9 +115,17 @@ class PoolRunnerCrud:
             VALUES
                 (%s, %s, %s, %s, %s, %s, NOW())
         """
-        rows2 = [(int(tk), float(p), None if v is None else float(v),
-                  None if mc is None else float(mc), ivl, src)
-                 for (tk,p,v,mc,ivl,src) in rows]
+        rows2 = [
+            (
+                int(tk),
+                float(p),
+                None if v is None else float(v),
+                None if mc is None else float(mc),
+                ivl,
+                src,
+            )
+            for (tk, p, v, mc, ivl, src) in rows
+        ]
         res = self.e.execute_many(sql, rows2, commit=True)
         return getattr(res, "affected_rows", res or 0)
 
@@ -111,12 +137,13 @@ class PoolRunnerCrud:
         Attempts to delegate to V2 if present; otherwise returns 0 (no-op).
         """
         try:
-            from .pool_runner_crud_v2 import PoolRunnerCrud as V2  # local import to avoid hard dep
+            # local import to avoid hard dep
+            from .pool_runner_crud_v2 import PoolRunnerCrud as V2
+
             return V2(self.e).pr_upsert_from_dexscreener(payload)
         except Exception:
             self.logger.warning("pr_upsert_from_dexscreener not implemented in V1; returning 0.")
             return 0
-
 
     def pr_insert_token_price_history(
         self,
@@ -128,7 +155,7 @@ class PoolRunnerCrud:
         interval: str,
         source: str,
     ) -> int:
-        
+
         sql = """
             INSERT INTO TokenPriceHistory
                 (TphTkKey, TphPrice, TphVolume, TphMarketCap, TphInterval, TphSource, TphTimestamp)
@@ -141,10 +168,10 @@ class PoolRunnerCrud:
             (None if volume is None else float(volume)),
             (None if market_cap is None else float(market_cap)),
             interval,
-            source
+            source,
         )
         return self.e.execute_non_query(sql, params)
-    
+
     def pr_create_token_basic(
         self,
         *,
@@ -169,27 +196,26 @@ class PoolRunnerCrud:
         params = (
             address.lower().strip(),
             int(chain_id),
-            name, symbol, int(decimals),
+            name,
+            symbol,
+            int(decimals),
             float(price_usd or 0.0),
             1 if is_lcw else 0,
             1 if is_active else 0,
         )
         result = self.e.execute_non_query(sql, params)  # ✅ Use self.e
         return result
-    
-        
+
     # ─────────────────────────────────────────────────────────────────────────
     # Token-centric helpers (specific to your schema)
     # ─────────────────────────────────────────────────────────────────────────
-    
-    
+
     def pr_get_token_by_address(self, address: str) -> dict | None:
         """Return a single token by address, or None if not found."""
         sql = "SELECT * FROM Tokens WHERE TkAddress = %s LIMIT 1"
         result = self.e.execute_query(sql, (address,))  # ✅ Use self.e
         return result.rows[0] if result.rows else None
-    
-    
+
     def pr_disable_token_lcw(self, token_key: int) -> None:
         """
         Set TkIsLcw = FALSE for the given token.
@@ -198,15 +224,9 @@ class PoolRunnerCrud:
         """
         sql = "UPDATE Tokens SET TkIsLcw = FALSE WHERE TkKey = %s"
         return self.e.execute_non_query(sql, (token_key,))
-    
-    
-    
+
     def pr_insert_token_image(
-        self, *,
-        token_key: int,
-        image_type: str,
-        image_url: str,
-        image_source: str
+        self, *, token_key: int, image_type: str, image_url: str, image_source: str
     ) -> int:
         """
         Insert a single TokenImages row.
@@ -222,7 +242,7 @@ class PoolRunnerCrud:
         """
         params = (token_key, image_type, image_url, image_source)
         return self.e.execute_non_query(sql, params)
-    
+
     def pr_delete_pool_links(self, pool_key: int) -> None:
         """
         Delete all PoolLinks rows for a pool.
@@ -231,16 +251,16 @@ class PoolRunnerCrud:
         """
         sql = "DELETE FROM PoolLinks WHERE PlPoolKey = %s"
         return self.e.execute_non_query(sql, (pool_key,))
-    
+
     def pr_insert_pool_link(
         self,
         *,
         pool_key: int,
-        pl_type: str,       # 'social' or 'website'
-        pl_platform: str,   # enum: twitter/telegram/discord/youtube/github/medium/docs/website/other
+        pl_type: str,  # 'social' or 'website'
+        pl_platform: str,  # enum: twitter/telegram/discord/youtube/github/medium/docs/website/other
         url: str,
         label: str | None = None,
-    ) -> None: 
+    ) -> None:
         """
         Insert a single PoolLinks row.
         CRUD-only; no business logic.
@@ -253,22 +273,16 @@ class PoolRunnerCrud:
         """
         params = (pool_key, pl_type, pl_platform, url, label)
         return self.e.execute_non_query(sql, params)
-    
-    
-    
-    def pr_delete_pool_images(self, pool_key: int)-> None: 
+
+    def pr_delete_pool_images(self, pool_key: int) -> None:
         """
         Delete all PoolImages rows for a given pool.
         CRUD-only; no business logic. Returns affected rows.
         """
         sql = "DELETE FROM PoolImages WHERE PiPoolKey = %s"
         return self.e.execute_non_query(sql, (pool_key,))
-    
-    
-    
-    def pr_insert_pool_image(
-        self, *, pool_key: int, image_type: str, image_url: str
-    ) -> None:
+
+    def pr_insert_pool_image(self, *, pool_key: int, image_type: str, image_url: str) -> None:
         """
         Insert a single PoolImages row.
         CRUD-only; no business logic. Returns affected rows.
@@ -282,9 +296,7 @@ class PoolRunnerCrud:
         """
         params = (pool_key, image_type, image_url)
         return self.e.execute_non_query(sql, params)
-    
-    
-    
+
     def pr_get_pool_by_clean_address_row(self, pool_address_clean: str) -> dict:
         """
         Return one row with PoKey for a normalized (lowercased) pool address.
@@ -296,13 +308,12 @@ class PoolRunnerCrud:
             LIMIT 1
         """
         data = self.e.execute_query(sql, (pool_address_clean.lower(),))
-    
+
         return data.rows
-    
-    
-    
+
     def pr_update_pool_metrics(
-        self, *,
+        self,
+        *,
         pool_key: int,
         tvl: float | None,
         volume_24h: float | None,
@@ -317,16 +328,24 @@ class PoolRunnerCrud:
              WHERE PoKey = %s
         """
         return self.e.execute_non_query(sql, (tvl, volume_24h, price_change_24h, int(pool_key)))
-    
+
     # already present in many versions; include if missing
-    
-    
+
     def pr_create_pool_basic(
-        self, *, name: str, chain_id: int, dex_id: str,
-        token0_key: int | None, token1_key: int | None,
-        pool_address: str, pool_address_clean: str,
-        tvl: float | None, volume_24h: float | None, price_change_24h: float | None,
-        is_active: bool = True, label: str,
+        self,
+        *,
+        name: str,
+        chain_id: int,
+        dex_id: str,
+        token0_key: int | None,
+        token1_key: int | None,
+        pool_address: str,
+        pool_address_clean: str,
+        tvl: float | None,
+        volume_24h: float | None,
+        price_change_24h: float | None,
+        is_active: bool = True,
+        label: str,
     ) -> int:
         """
         Create a pool and return its PoKey.
@@ -341,21 +360,28 @@ class PoolRunnerCrud:
             VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
         """
         vals = (
-            name, int(chain_id), dex_id,
-            token0_key, token1_key,
-            pool_address, pool_address_clean.lower(),
-            tvl, volume_24h, price_change_24h, int(bool(is_active)), label,
+            name,
+            int(chain_id),
+            dex_id,
+            token0_key,
+            token1_key,
+            pool_address,
+            pool_address_clean.lower(),
+            tvl,
+            volume_24h,
+            price_change_24h,
+            int(bool(is_active)),
+            label,
         )
         self.e.execute_non_query(sql, vals)
         # Get the last inserted PoKey using SQL query
         result = self.e.execute_query("SELECT LAST_INSERT_ID() as id", None)
-        return int(result.rows[0]['id'])
-        
+        return int(result.rows[0]["id"])
+
     # ─────────────────────────────────────────────────────────────────────
     # TOKENS (required by TokenService)
     # ─────────────────────────────────────────────────────────────────────
-    
-    
+
     def pr_upsert_token_market_from_ds(
         self,
         *,
@@ -379,13 +405,15 @@ class PoolRunnerCrud:
             WHERE TkKey = %s
         """
         params = (
-            token_name, token_symbol, price_usd,
-            liquidity_usd, volume_24h, int(token_key),
+            token_name,
+            token_symbol,
+            price_usd,
+            liquidity_usd,
+            volume_24h,
+            int(token_key),
         )
         return self.e.execute_non_query(sql, params)
-    
-    
-    
+
     def pr_upsert_livecoinwatch_data(
         self,
         *,
@@ -398,12 +426,12 @@ class PoolRunnerCrud:
         If LcwTkKey exists → UPDATE; else INSERT.
         Also updates Token LCW fields, replaces LCW TokenImages (png32/png64/webp32/webp64),
         and upserts TokenSocialLinks present in the payload.
-    
+
         Returns 1 on success (snapshot persisted), 0 on no-op/error.
         """
         import json
         from decimal import Decimal
-    
+
         def _to_decimal(x):
             if x is None:
                 return None
@@ -411,64 +439,56 @@ class PoolRunnerCrud:
                 return Decimal(str(x))
             except Exception:
                 return None
-    
+
         # --- pull + coerce fields from LCW payload (correct key names) ---
         delta = payload.get("delta") or {}
         links = payload.get("links") or {}
         # images
-        png32  = payload.get("png32")
-        png64  = payload.get("png64")
+        png32 = payload.get("png32")
+        png64 = payload.get("png64")
         webp32 = payload.get("webp32")
         webp64 = payload.get("webp64")
-    
+
         # NOTE: LiveCoinWatch JSON uses camelCase keys
         row = {
             "LcwTkKey": int(token_key),
-    
             # used only for Tokens update (not in LiveCoinWatchData)
             "LcwName": payload.get("name"),
             "LcwColor": payload.get("color"),
             "LcwCode": payload.get("code"),
             "LcwCategories": json.dumps(payload.get("categories") or []),
-    
             "LcwRank": payload.get("rank"),
             "LcwAge": payload.get("age"),
-    
             "LcwRate": _to_decimal(payload.get("rate", 0.0)),
             "LcwVolume": _to_decimal(payload.get("volume")),
             "LcwCap": _to_decimal(payload.get("cap")),
             "LcwLiquidity": _to_decimal(payload.get("liquidity")),
-    
             "LcwExchanges": payload.get("exchanges"),
             "LcwMarkets": payload.get("markets"),
             "LcwPairs": payload.get("pairs"),
-    
             "LcwAllTimeHighUSD": _to_decimal(payload.get("allTimeHighUSD")),
             "LcwCirculatingSupply": _to_decimal(payload.get("circulatingSupply")),
             "LcwTotalSupply": _to_decimal(payload.get("totalSupply")),
             "LcwMaxSupply": _to_decimal(payload.get("maxSupply")),
-    
             "LcwDeltaHour": _to_decimal(delta.get("hour")),
             "LcwDeltaDay": _to_decimal(delta.get("day")),
             "LcwDeltaWeek": _to_decimal(delta.get("week")),
             "LcwDeltaMonth": _to_decimal(delta.get("month")),
             "LcwDeltaQuarter": _to_decimal(delta.get("quarter")),
             "LcwDeltaYear": _to_decimal(delta.get("year")),
-    
-            # keep raw JSON for Tokens.TkLcwLinks and LiveCoinWatchData.LcwRawData
+            # keep raw JSON for Tokens.TkLcwLinks and
+            # LiveCoinWatchData.LcwRawData
             "LcwLinks": json.dumps(links, separators=(",", ":"), ensure_ascii=False),
-    
             "LcwDataSource": provider or "live_coin_watch_api",
             "LcwRawData": json.dumps(payload, separators=(",", ":"), ensure_ascii=False),
             "LcwTimestamp": retrieved_at,
-    
             # image columns for Tokens.* (named placeholders to avoid mixing)
             "LcwPng32": png32,
             "LcwPng64": png64,
             "LcwWebp32": webp32,
             "LcwWebp64": webp64,
         }
-    
+
         # --- does a snapshot row exist? ---
         select_sql = """
             SELECT LcwKey
@@ -476,7 +496,7 @@ class PoolRunnerCrud:
             WHERE LcwTkKey = %s
             LIMIT 1
         """
-    
+
         insert_sql = """
             INSERT INTO LiveCoinWatchData
             (
@@ -499,7 +519,7 @@ class PoolRunnerCrud:
                 %(LcwDataSource)s, %(LcwRawData)s, %(LcwTimestamp)s
             )
         """
-    
+
         update_sql = """
             UPDATE LiveCoinWatchData
             SET
@@ -527,7 +547,7 @@ class PoolRunnerCrud:
                 LcwTimestamp = %(LcwTimestamp)s
             WHERE LcwTkKey = %(LcwTkKey)s
         """
-    
+
         # Update Tokens' LCW fields (do not touch non-LCW columns)
         update_tokens_sql = """
             UPDATE Tokens
@@ -564,7 +584,7 @@ class PoolRunnerCrud:
                 TkLcwLastSync = %(LcwTimestamp)s
             WHERE TkKey = %(LcwTkKey)s
         """
-    
+
         # TokenPriceHistory (one insert; runner should guard once-per-cycle)
         insert_tph_sql = """
             INSERT INTO TokenPriceHistory
@@ -575,12 +595,14 @@ class PoolRunnerCrud:
 
         try:
             exists_rows = self.e.execute_query(select_sql, (row["LcwTkKey"],))
-            self.logger.info("✅ LiveCoinWatchData stored for LcwTkKey=%s...", row["LcwTkKey"])            
+            self.logger.info("✅ LiveCoinWatchData stored for LcwTkKey=%s...", row["LcwTkKey"])
             exists = bool(exists_rows.rows)
         except Exception as e:
-            self.logger.error("LiveCoinWatchData select failed for LcwTkKey=%s: %s", row["LcwTkKey"], e)
+            self.logger.error(
+                "LiveCoinWatchData select failed for LcwTkKey=%s: %s", row["LcwTkKey"], e
+            )
             return 0
-   
+
         # snapshot insert/update
         try:
             if exists:
@@ -590,15 +612,18 @@ class PoolRunnerCrud:
                 self.e.execute_non_query(insert_sql, row)
                 # self.logger.info("LiveCoinWatchData inserted LcwTkKey=%s", row["LcwTkKey"])
         except Exception as e1:
-            self.logger.error("LiveCoinWatchData upsert failed LcwTkKey=%s: %s", row["LcwTkKey"], e1)
+            self.logger.error(
+                "LiveCoinWatchData upsert failed LcwTkKey=%s: %s", row["LcwTkKey"], e1
+            )
             return 0
- 
-        # update Tokens with LCW fields (+ store image/meta links for convenience)
+
+        # update Tokens with LCW fields (+ store image/meta links for
+        # convenience)
         try:
             self.e.execute_non_query(update_tokens_sql, row)
         except Exception as e2:
             self.logger.error("Tokens LCW update failed TkKey=%s: %s", row["LcwTkKey"], e2)
-  
+
         # -------------------------------
         # TokenImages: replace LCW images
         # -------------------------------
@@ -611,13 +636,18 @@ class PoolRunnerCrud:
                   AND TiImageType IN ('png32','png64','webp32','webp64')
             """
             self.e.execute_non_query(del_sql, (token_key,))
-    
+
             # build rows for any non-empty URLs
             new_imgs = []
-            for kind, url in (("png32", png32), ("png64", png64), ("webp32", webp32), ("webp64", webp64)):
+            for kind, url in (
+                ("png32", png32),
+                ("png64", png64),
+                ("webp32", webp32),
+                ("webp64", webp64),
+            ):
                 if url and str(url).strip():
                     new_imgs.append((token_key, kind, str(url).strip(), "live_coin_watch", True))
-    
+
             if new_imgs:
                 ins_sql = """
                     INSERT INTO TokenImages
@@ -631,12 +661,13 @@ class PoolRunnerCrud:
                 self.logger.info("TokenImages LCW cleared TkKey=%s (no new images)", token_key)
         except Exception as eimg:
             self.logger.error("TokenImages LCW replace failed TkKey=%s: %s", token_key, eimg)
- 
+
         # ---------------------------------
         # TokenSocialLinks: upsert by platform
         # ---------------------------------
         try:
-            # Only upsert what LCW provided; do NOT mass-deactivate to avoid clobbering manual links.
+            # Only upsert what LCW provided; do NOT mass-deactivate to avoid
+            # clobbering manual links.
             platform_map = {
                 "website": "website",
                 "whitepaper": "whitepaper",
@@ -663,7 +694,7 @@ class PoolRunnerCrud:
                 if not v or not str(v).strip():
                     continue
                 upserts.append((token_key, plat, str(v).strip()))
-    
+
             if upserts:
                 link_sql = """
                     INSERT INTO TokenSocialLinks
@@ -688,7 +719,8 @@ class PoolRunnerCrud:
         try:
             self.e.execute_non_query(insert_tph_sql, row)
         except Exception as e3:
-            self.logger.info("TokenPriceHistory insert (LCW) failed TphTkKey=%s: %s", row["LcwTkKey"], e3)
-    
+            self.logger.info(
+                "TokenPriceHistory insert (LCW) failed TphTkKey=%s: %s", row["LcwTkKey"], e3
+            )
+
         return 1
-        

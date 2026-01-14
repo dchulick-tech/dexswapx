@@ -4,22 +4,24 @@ Response and result objects for DexSwapX operations.
 Contains all response wrappers and processing result classes.
 """
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Set
 
 from dexswapx.entities.base import BaseEntity
 from dexswapx.entities.enums import ProcessingStatus, SyncStatus
 
+
 @dataclass
 class APIResponse:
     """Standard API response wrapper."""
+
     data: Dict[str, Any]
     is_success: bool = True
     error: Optional[str] = None
     status_code: Optional[int] = None
     headers: Optional[Dict[str, str]] = None
-    
+
     @property
     def success(self) -> bool:
         """Alias for is_success."""
@@ -29,6 +31,7 @@ class APIResponse:
 @dataclass
 class ProcessingMetrics:
     """Processing performance metrics."""
+
     start_time: datetime
     end_time: Optional[datetime] = None
     items_processed: int = 0
@@ -37,14 +40,14 @@ class ProcessingMetrics:
     database_queries: int = 0
     errors: int = 0
     warnings: int = 0
-    
+
     @property
     def duration_seconds(self) -> float:
         """Get processing duration in seconds."""
         if self.end_time:
             return (self.end_time - self.start_time).total_seconds()
         return (datetime.now() - self.start_time).total_seconds()
-    
+
     @property
     def items_per_second(self) -> float:
         """Get processing rate in items per second."""
@@ -53,17 +56,19 @@ class ProcessingMetrics:
             return self.items_processed / duration
         return 0.0
 
+
 @dataclass
 class ProcessingResult:
     """
     Result of a processing operation with state machine support.
-    
+
     New Fields:
         next_state: Target state for processed logs
         failed_keys: Specific ScpKey values that failed
         retryable_keys: Subset of failed_keys that should retry
         per_key_results: Detailed per-log results {ScpKey: {success, error, next_state}}
     """
+
     success: bool
     message: str = ""
     logs_processed: int = 0
@@ -72,16 +77,16 @@ class ProcessingResult:
     data: Optional[Dict[str, Any]] = None
     error_code: Optional[str] = None
     execution_time_ms: Optional[int] = None
-    
+
     # State machine support
-    next_state: Optional[str] = None          # NEW: Target state after processing
-    is_retryable: bool = True                 # Whether errors should trigger retry
-    failed_keys: Set[int] = None              # Specific keys that failed
-    retryable_keys: Set[int] = None           # Subset that can retry
+    next_state: Optional[str] = None  # NEW: Target state after processing
+    is_retryable: bool = True  # Whether errors should trigger retry
+    failed_keys: Set[int] = None  # Specific keys that failed
+    retryable_keys: Set[int] = None  # Subset that can retry
     per_key_results: Dict[int, Dict[str, Any]] = None  # Detailed per-log results
-    
+
     # Wallet extraction specific
-    candidates: List[Any] = None              # Wallet candidates found
+    candidates: List[Any] = None  # Wallet candidates found
 
     def __post_init__(self):
         """Initialize default values for mutable fields."""
@@ -96,7 +101,7 @@ class ProcessingResult:
         if self.candidates is None:
             self.candidates = []
 
-    # ---- Factory methods -----------------------------------------------------
+    # ---- Factory methods ---------------------------------------------------
     @classmethod
     def ok(
         cls,
@@ -126,7 +131,7 @@ class ProcessingResult:
         message: str,
         logs_processed: int = 0,
         errors: int = 1,
-        next_state: str = 'failed',
+        next_state: str = "failed",
         is_retryable: bool = True,
         failed_keys: Optional[Set[int]] = None,
         data: Optional[Dict[str, Any]] = None,
@@ -144,7 +149,7 @@ class ProcessingResult:
             message=message,
             data=data,
         )
-    
+
     @classmethod
     def skip(
         cls,
@@ -158,49 +163,43 @@ class ProcessingResult:
             success=True,
             logs_processed=logs_processed,
             wallets_found=0,
-            next_state='skipped',
+            next_state="skipped",
             message=message,
             data=data,
         )
 
-    # ---- Helper methods ------------------------------------------------------
+    # ---- Helper methods ----------------------------------------------------
     def add_candidates(self, items: List[Any]) -> None:
         """Add wallet candidates to result."""
         if items:
             self.candidates.extend(items)
-    
+
     def mark_key_success(self, key: int, next_state: str, data: Optional[Dict] = None) -> None:
         """Mark a specific key as successfully processed."""
-        self.per_key_results[key] = {
-            'success': True,
-            'next_state': next_state,
-            'data': data or {}
-        }
-    
+        self.per_key_results[key] = {"success": True, "next_state": next_state, "data": data or {}}
+
     def mark_key_failed(self, key: int, error: str, retryable: bool = True) -> None:
         """Mark a specific key as failed."""
         self.failed_keys.add(key)
         if retryable:
             self.retryable_keys.add(key)
-        
-        self.per_key_results[key] = {
-            'success': False,
-            'error': error,
-            'retryable': retryable
-        }
+
+        self.per_key_results[key] = {"success": False, "error": error, "retryable": retryable}
         self.errors += 1
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary."""
         result = asdict(self)
         # Convert sets to lists for JSON serialization
-        result['failed_keys'] = list(self.failed_keys)
-        result['retryable_keys'] = list(self.retryable_keys)
+        result["failed_keys"] = list(self.failed_keys)
+        result["retryable_keys"] = list(self.retryable_keys)
         return result
+
 
 @dataclass
 class WalletProcessingResult:
     """Result from wallet processing operation."""
+
     wallet_address: str
     status: ProcessingStatus
     logs_processed: int = 0
@@ -215,6 +214,7 @@ class WalletProcessingResult:
 @dataclass
 class PoolSyncResult:
     """Result of pool synchronization operation."""
+
     pool_key: Optional[int]
     pool_address: str
     pair_name: str
@@ -229,6 +229,7 @@ class PoolSyncResult:
 @dataclass
 class TokenSyncResult:
     """Result of token synchronization operation."""
+
     token_key: Optional[int]
     symbol: str
     address: str
@@ -243,10 +244,10 @@ class TokenSyncResult:
 
 # Export all response/result classes
 __all__ = [
-    'APIResponse',
-    'ProcessingMetrics',
-    'WalletProcessingResult',
-    'ProcessingResult',
-    'PoolSyncResult',
-    'TokenSyncResult'
+    "APIResponse",
+    "ProcessingMetrics",
+    "WalletProcessingResult",
+    "ProcessingResult",
+    "PoolSyncResult",
+    "TokenSyncResult",
 ]

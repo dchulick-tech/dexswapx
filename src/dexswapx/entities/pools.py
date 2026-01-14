@@ -5,12 +5,13 @@ Contains Pool and pool-related data models.
 """
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
 from dexswapx.entities.base import BaseEntity
 from dexswapx.entities.enums import PoolType, SyncStatus
+
 
 @dataclass
 class PoolSyncResult:
@@ -25,11 +26,12 @@ class PoolSyncResult:
     tokens_processed: int = 0
     error_message: Optional[str] = None
     sync_timestamp: Optional[datetime] = None
-    
+
+
 @dataclass
 class Pool(BaseEntity):
     """Enhanced Pool data model matching DDL schema."""
-    
+
     PoKey: Optional[int] = None
     PoPairAddress: str = ""
     PoChainId: int = 146
@@ -41,7 +43,7 @@ class Pool(BaseEntity):
     PoPairName: str = ""
     PoPoolType: PoolType = PoolType.V2
     PoFeeTier: Optional[Decimal] = None
-    
+
     # Volume and transaction metrics
     PoVolume5m: Optional[Decimal] = None
     PoVolume6h: Optional[Decimal] = None
@@ -50,7 +52,7 @@ class Pool(BaseEntity):
     PoVolume7d: Optional[Decimal] = None
     PoVolume30d: Optional[Decimal] = None
     PoVolumeChange24h: Optional[Decimal] = None
-    
+
     # Price data
     PoPriceUsd: Optional[Decimal] = None
     PoPriceNative: Optional[Decimal] = None
@@ -58,7 +60,7 @@ class Pool(BaseEntity):
     PoPriceChange1h: Optional[Decimal] = None
     PoPriceChange6h: Optional[Decimal] = None
     PoPriceChange24h: Optional[Decimal] = None
-    
+
     # Liquidity metrics
     PoTvl: Optional[Decimal] = None
     PoTvlToken0: Optional[Decimal] = None
@@ -66,13 +68,13 @@ class Pool(BaseEntity):
     PoTvlChange1h: Optional[Decimal] = None
     PoTvlChange24h: Optional[Decimal] = None
     PoTvlChange7d: Optional[Decimal] = None
-    
+
     # Yield metrics
     PoApr: Optional[Decimal] = None
     PoApy: Optional[Decimal] = None
     PoBaseApr: Optional[Decimal] = None
     PoRewardApr: Optional[Decimal] = None
-    
+
     # Transaction counts
     PoTxCount5m: Optional[int] = None
     PoTxCount1h: Optional[int] = None
@@ -84,28 +86,28 @@ class Pool(BaseEntity):
     PoTxSells5m: Optional[int] = None
     PoTxSells6h: Optional[int] = None
     PoTxSells24h: Optional[int] = None
-    
+
     # Market data
     PoFdv: Optional[Decimal] = None
     PoMarketCap: Optional[Decimal] = None
-    
+
     # Social and metadata
     PoImageUrl: Optional[str] = None
     PoWebsites: Optional[Dict[str, Any]] = None
     PoSocials: Optional[Dict[str, Any]] = None
     PoDexscreenerUrl: Optional[str] = None
-    
+
     # Contract addresses
     PoFarmAddress: Optional[str] = None
     PoRouterAddress: Optional[str] = None
     PoFactoryAddress: Optional[str] = None
-    
+
     # Quality and risk assessment
     PoRiskScore: Optional[Decimal] = None
     PoQualityScore: Optional[Decimal] = None
     PoLiquidityScore: Optional[Decimal] = None
     PoVolumeScore: Optional[Decimal] = None
-    
+
     # Status and metadata
     PoIsActive: bool = True
     PoIsVerified: bool = False
@@ -143,14 +145,14 @@ class Pool(BaseEntity):
         """Check if pool was created recently."""
         if not self.PoCreatedAt:
             return False
-        
+
         cutoff = datetime.now(timezone.utc) - timedelta(days=days)
         return self.PoCreatedAt > cutoff
 
     def get_liquidity_health_score(self) -> int:
         """Calculate liquidity health score (0-10)."""
         score = 5  # Start neutral
-        
+
         if self.PoTvl:
             if self.PoTvl > Decimal("1000000"):  # > $1M
                 score += 2
@@ -158,18 +160,16 @@ class Pool(BaseEntity):
                 score += 1
             elif self.PoTvl < Decimal("10000"):  # < $10K
                 score -= 2
-        
+
         if self.PoVolume24h and self.PoTvl:
             turnover = self.get_volume_to_tvl_ratio()
             if turnover and turnover > Decimal("1"):  # High turnover
                 score += 1
             elif turnover and turnover < Decimal("0.1"):  # Low turnover
                 score -= 1
-        
+
         return max(0, min(10, score))
 
 
 # Export pool-related classes
-__all__ = [
-    'Pool'
-]
+__all__ = ["Pool"]

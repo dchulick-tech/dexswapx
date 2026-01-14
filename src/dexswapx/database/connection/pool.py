@@ -1,7 +1,11 @@
 """Connection pooling implementation"""
+
+import queue
+import threading
+import time
 from contextlib import contextmanager
-import queue, threading, time
 from typing import Optional
+
 try:
     import pymysql
     from pymysql.connections import Connection
@@ -9,20 +13,45 @@ except ImportError:
     pymysql = None
     Connection = None
 
+
 class ConnectionPoolStats:
-    def __init__(self): 
-        self.created=0; self.in_use=0; self.idle=0; self.recycled=0
+    def __init__(self):
+        self.created = 0
+        self.in_use = 0
+        self.idle = 0
+        self.recycled = 0
+
 
 class ConnectionPool:
-    def __init__(self, *, host:str, port:int, user:str, password:str, database:str,
-                 charset:str="utf8mb4", autocommit:bool=True,
-                 min_size:int=1, max_size:int=10, connect_timeout:float=30.0):
+    def __init__(
+        self,
+        *,
+        host: str,
+        port: int,
+        user: str,
+        password: str,
+        database: str,
+        charset: str = "utf8mb4",
+        autocommit: bool = True,
+        min_size: int = 1,
+        max_size: int = 10,
+        connect_timeout: float = 30.0,
+    ):
         if pymysql is None:
             raise RuntimeError("PyMySQL required")
-        self._cfg = dict(host=host, port=port, user=user, password=password,
-                         database=database, charset=charset, autocommit=autocommit,
-                         connect_timeout=connect_timeout, cursorclass=pymysql.cursors.DictCursor)
-        self._min=min_size; self._max=max_size
+        self._cfg = dict(
+            host=host,
+            port=port,
+            user=user,
+            password=password,
+            database=database,
+            charset=charset,
+            autocommit=autocommit,
+            connect_timeout=connect_timeout,
+            cursorclass=pymysql.cursors.DictCursor,
+        )
+        self._min = min_size
+        self._max = max_size
         self._q: "queue.Queue[Connection]" = queue.Queue(maxsize=max_size)
         self._lock = threading.RLock()
         self.stats = ConnectionPoolStats()
@@ -31,7 +60,7 @@ class ConnectionPool:
             self._q.put(self._new())
             self.stats.idle += 1
 
-    def _new(self)->Connection:
+    def _new(self) -> Connection:
         c = pymysql.connect(**self._cfg)
         self.stats.created += 1
         return c
@@ -55,8 +84,10 @@ class ConnectionPool:
             try:
                 conn.ping(reconnect=True)
             except Exception:
-                try: conn.close()
-                except Exception: pass
+                try:
+                    conn.close()
+                except Exception:
+                    pass
                 conn = self._new()
             yield conn
         finally:
@@ -66,6 +97,8 @@ class ConnectionPool:
                     self._q.put_nowait(conn)
                     self.stats.idle += 1
                 except queue.Full:
-                    try: conn.close()
-                    except Exception: pass
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
                     self.stats.recycled += 1
