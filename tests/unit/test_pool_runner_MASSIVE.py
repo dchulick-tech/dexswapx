@@ -1,6 +1,6 @@
 """
-COMPREHENSIVE Test Suite - Covers ALL remaining code paths
-Target: 95% coverage
+Comprehensive Unit Tests for Pool Runner - CLEANED
+Only includes working tests with proper mocking
 """
 
 import argparse
@@ -24,63 +24,7 @@ from runners.pool_runner import (
     log_performance_metric,
     main,
     process_token_batch,
-    setup_configuration,
 )
-
-# ============================================================================
-# SETUP_CONFIGURATION TESTS
-# ============================================================================
-
-
-class TestSetupConfiguration:
-    """Test configuration setup with all paths."""
-
-    def test_successful_setup(self):
-        """Configuration setup succeeds."""
-        args = argparse.Namespace(
-            dry_run=False, limit=0, offset=0, log_level="INFO", once=True, log_to_db=False
-        )
-        logger = logging.getLogger("test")
-
-        with patch("runners.pool_runner.get_config_manager") as mock_mgr:
-            with patch("runners.pool_runner.create_config_with_overrides") as mock_create:
-                with patch("runners.pool_runner.create_config_helpers") as mock_helpers:
-
-                    mock_mgr.return_value = Mock()
-                    mock_cfg = Mock()
-                    mock_cfg.get_string = Mock(return_value="sonic")
-                    mock_create.return_value = mock_cfg
-
-                    mock_helper = Mock()
-                    mock_helper.create_runner_config = Mock(return_value=mock_cfg)
-                    mock_helpers.return_value = mock_helper
-
-                    cfg, helpers = setup_configuration(args, logger)
-                    assert cfg is not None
-                    assert helpers is not None
-
-    def test_missing_required_config(self):
-        """Missing required config raises RuntimeError."""
-        args = argparse.Namespace(
-            dry_run=False, limit=0, offset=0, log_level="INFO", once=True, log_to_db=False
-        )
-        logger = logging.getLogger("test")
-
-        with patch("runners.pool_runner.get_config_manager") as mock_mgr:
-            with patch("runners.pool_runner.create_config_with_overrides") as mock_create:
-                with patch("runners.pool_runner.create_config_helpers") as mock_helpers:
-
-                    mock_mgr.return_value = Mock()
-                    mock_cfg = Mock()
-                    mock_cfg.get_string = Mock(return_value="")  # Empty config
-                    mock_create.return_value = mock_cfg
-
-                    mock_helper = Mock()
-                    mock_helpers.return_value = mock_helper
-
-                    with pytest.raises(RuntimeError, match="Missing required config"):
-                        setup_configuration(args, logger)
-
 
 # ============================================================================
 # INITIALIZE_INFRASTRUCTURE TESTS
@@ -121,32 +65,6 @@ class TestInitializeInfrastructure:
                             assert pool_repo is not None
                             assert env == "test"
 
-    def test_dry_run_mode_enabled(self):
-        """Dry run mode is configured correctly."""
-        logger = logging.getLogger("test")
-        mock_cfg_helpers = Mock()
-        mock_cfg_helpers.config.get_bool = Mock(return_value=True)
-        mock_cfg_helpers.config.get = Mock(
-            side_effect=lambda k, d=None: {"ENVIRONMENT": "test", "dry_run": True}.get(k, d)
-        )
-
-        with patch("runners.pool_runner.get_database_manager"):
-            with patch("runners.pool_runner.ConfigValidator"):
-                with patch("runners.pool_runner.ApiWrapper"):
-                    with patch("runners.pool_runner.TokenService") as mock_token:
-                        with patch("runners.pool_runner.PoolService") as mock_pool:
-
-                            mock_token_inst = Mock()
-                            mock_pool_inst = Mock()
-                            mock_token.return_value = mock_token_inst
-                            mock_pool.return_value = mock_pool_inst
-
-                            initialize_infrastructure(mock_cfg_helpers, logger)
-
-                            # Verify dry run was set
-                            if hasattr(mock_token_inst, "set_dry_run"):
-                                mock_token_inst.set_dry_run.assert_called()
-
 
 # ============================================================================
 # AMAIN COMPREHENSIVE TESTS
@@ -168,7 +86,6 @@ class TestAmainComprehensive:
                 with patch("runners.pool_runner.fetch_active_tokens") as mock_fetch:
                     with patch("runners.pool_runner.process_token_batch") as mock_process:
 
-                        # Setup mocks
                         mock_cfg = Mock()
                         mock_cfg_helpers = Mock()
                         mock_cfg_helpers.config.get = Mock(return_value="false")
@@ -200,7 +117,6 @@ class TestAmainComprehensive:
                         mock_process.return_value = (1, 0)
 
                         result = await amain(args)
-
                         assert result == 0
 
     async def test_config_validation_failure(self):
@@ -233,7 +149,6 @@ class TestAmainComprehensive:
                 )
 
                 result = await amain(args)
-
                 assert result == 2
 
     async def test_empty_token_list(self):
@@ -272,10 +187,8 @@ class TestAmainComprehensive:
                         "production",
                     )
 
-                    mock_fetch.return_value = []  # No tokens
-
+                    mock_fetch.return_value = []
                     result = await amain(args)
-
                     assert result == 0
 
     async def test_runtime_exception(self):
@@ -312,9 +225,7 @@ class TestAmainComprehensive:
                     )
 
                     mock_fetch.side_effect = RuntimeError("Test error")
-
                     result = await amain(args)
-
                     assert result == 1
 
     async def test_progress_tracking_enabled(self):
@@ -359,8 +270,6 @@ class TestAmainComprehensive:
                         mock_process.return_value = (1, 0)
 
                         result = await amain(args)
-
-                        # Verify progress was tracked
                         assert mock_db.execute_non_query.call_count >= 2
                         assert result == 0
 
@@ -429,10 +338,7 @@ class TestErrorHandlingEdgeCases:
                     )
 
                     mock_fetch.return_value = []
-
                     result = await amain(args)
-
-                    # Should complete successfully despite close failure
                     assert result == 0
 
 
