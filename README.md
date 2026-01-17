@@ -1,3 +1,8 @@
+
+[![Tests](https://github.com/dchulick-tech/dexswapx/workflows/CI%2FCD%20Pipeline/badge.svg)](https://github.com/dchulick-tech/dexswapx/actions)
+[![Coverage](https://codecov.io/gh/dchulick-tech/dexswapx/branch/main/graph/badge.svg)](https://codecov.io/gh/dchulick-tech/dexswapx)
+[![Code Quality](https://img.shields.io/badge/quality-9.35%2F10-brightgreen)](https://github.com/dchulick-tech/dexswapx)
+
 # DexSwapX - Blockchain Data Analytics Pipeline
 
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/downloads/)

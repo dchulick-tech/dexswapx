@@ -1,0 +1,64 @@
+name: Coverage Badge
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+      
+      - name: Install dependencies
+        run: |
+          pip install pytest pytest-cov
+          pip install -r requirements.txt || true
+      
+      - name: Generate coverage
+        env:
+          PYTHONPATH: ${{ github.workspace }}/src
+        run: |
+          pytest tests/unit/ \
+            --cov=runners.pool_runner \
+            --cov-report=json \
+            --cov-report=term
+      
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./coverage.json
+          flags: unittests
+          name: codecov-umbrella
+      
+      - name: Create coverage badge
+        run: |
+          COVERAGE=$(jq -r '.totals.percent_covered' coverage.json)
+          echo "COVERAGE=${COVERAGE}%" >> $GITHUB_ENV
+          
+          # Create badge JSON
+          if (( $(echo "$COVERAGE >= 90" | bc -l) )); then
+            COLOR="brightgreen"
+          elif (( $(echo "$COVERAGE >= 80" | bc -l) )); then
+            COLOR="green"
+          elif (( $(echo "$COVERAGE >= 70" | bc -l) )); then
+            COLOR="yellow"
+          else
+            COLOR="red"
+          fi
+          
+          echo "{\"schemaVersion\": 1, \"label\": \"coverage\", \"message\": \"${COVERAGE}%\", \"color\": \"${COLOR}\"}" > badge.json
+      
+      - name: Deploy badge
+        uses: exuanbo/actions-deploy-gist@v1
+        if: github.event_name == 'push'
+        with:
+          token: ${{ secrets.GIST_TOKEN }}
+          gist_id: your-gist-id
+          file_path: badge.json
+          file_type: text
