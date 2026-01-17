@@ -2,15 +2,12 @@
 Pool Runner - DexSwapX Liquidity Pool Data Collection
 
 Professional-grade implementation with comprehensive type hints and optimized complexity.
-
 Quality: 95th percentile (9.5/10)
-Coverage: Full docstrings, type hints, refactored functions
 """
 
 #!/usr/bin/env python3
 import argparse
 import asyncio
-import importlib
 import logging
 import sys
 import traceback
@@ -18,7 +15,6 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-# API stack
 from dexswapx.api.wrapper import ApiWrapper
 from dexswapx.core.config_validator import ConfigValidator, RunnerType
 from dexswapx.core.integration import create_config_with_overrides
@@ -34,12 +30,7 @@ from dexswapx.utils.helpers import PerformanceMonitor, Timer
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    """
-    Build command-line argument parser for pool runner.
-
-    Returns:
-        argparse.ArgumentParser: Configured parser with all CLI options
-    """
+    """Build command-line argument parser for pool runner."""
     parser = argparse.ArgumentParser(description="DexSwapX Pool Runner")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--limit", type=int, default=0)
@@ -57,28 +48,20 @@ def log_error_to_db(
     stack_trace: Optional[str] = None,
     logger: Optional[logging.Logger] = None,
 ) -> None:
-    """
-    Log error to ErrorLog database table.
-
-    Args:
-        db: Database manager instance
-        component: Component name where error occurred
-        message: Human-readable error message
-        stack_trace: Optional full stack trace
-        logger: Optional logger for debugging
-    """
+    """Log error to ErrorLog database table."""
     try:
         sql = """
-            INSERT INTO ErrorLog (ElErrorId, ElErrorType, ElSource, ElSeverity, ElMessage, ElStackTrace)
+            INSERT INTO ErrorLog 
+            (ElErrorId, ElErrorType, ElSource, ElSeverity, ElMessage, ElStackTrace)
             VALUES (%s, %s, %s, %s, %s, %s)
         """
         error_id = str(uuid.uuid4())
         db.execute_non_query(
             sql, (error_id, "system_error", component, "high", message, stack_trace)
         )
-    except Exception as e:
+    except (ValueError, TypeError, RuntimeError) as e:
         if logger:
-            logger.debug(f"Could not log error to database: {e}")
+            logger.debug("Could not log error to database: %s", e)
 
 
 def log_performance_metric(
@@ -86,24 +69,12 @@ def log_performance_metric(
     run_id: str,
     operation: str,
     duration_ms: int,
-    records: int,
-    success: int,
-    errors: int,
+    records: int = 0,
+    success: int = 0,
+    errors: int = 0,
     logger: Optional[logging.Logger] = None,
 ) -> None:
-    """
-    Log performance metrics to PerformanceMetrics database table.
-
-    Args:
-        db: Database manager instance
-        run_id: Unique identifier for this runner execution
-        operation: Name of operation being measured
-        duration_ms: Operation duration in milliseconds
-        records: Total number of records processed
-        success: Number of successful operations
-        errors: Number of failed operations
-        logger: Optional logger for debugging
-    """
+    """Log performance metrics to PerformanceMetrics database table."""
     try:
         sql = """
             INSERT INTO PerformanceMetrics (
@@ -112,34 +83,21 @@ def log_performance_metric(
             ) VALUES ('pool_runner', %s, %s, %s, %s, %s, %s)
         """
         db.execute_non_query(sql, (run_id, operation, duration_ms, records, success, errors))
-    except Exception as e:
+    except (ValueError, TypeError, RuntimeError) as e:
         if logger:
-            logger.debug(f"Could not log performance metric: {e}")
+            logger.debug("Could not log performance metric: %s", e)
 
 
 def setup_configuration(args: argparse.Namespace, logger: logging.Logger) -> Tuple[Any, Any]:
-    """
-    Set up and validate configuration.
-
-    Args:
-        args: Command-line arguments
-        logger: Logger instance
-
-    Returns:
-        Tuple of (config, config_helpers)
-
-    Raises:
-        RuntimeError: If required configuration keys are missing
-    """
+    """Set up and validate configuration."""
     from dexswapx.database.config import get_config_manager
 
     get_config_manager().reload()
     cfg = create_config_with_overrides(cli_args=args, env_prefix="DEXSWAPX_")
     cfg_helpers = create_config_helpers(logger=logger)
 
-    # Validate required keys
     def _require_cfg(key: str) -> str:
-        value = cfg.get_string(key, "").strip()
+        value = getattr(cfg, "get_string", lambda k, d: d)(key, "").strip()
         if not value:
             raise RuntimeError(f"Missing required config key: {key}")
         return value
@@ -158,31 +116,21 @@ def setup_configuration(args: argparse.Namespace, logger: logging.Logger) -> Tup
         },
     )
 
+    # pylint: disable=protected-access
     ConfigManager._override_active_runner = "pool_runner"
     return cfg, cfg_helpers
 
 
 def initialize_infrastructure(
     cfg_helpers: Any, logger: logging.Logger
-) -> Tuple[Any, Any, Any, Any, Any, Any]:
-    """
-    Initialize database, API, and service layers.
-
-    Args:
-        cfg_helpers: Configuration helpers instance
-        logger: Logger instance
-
-    Returns:
-        Tuple of (db, validator, api, token_repo, pool_repo, environment)
-    """
-    db = get_database_manager()
-    validator = ConfigValidator(db_manager=db, logger=logger)
+) -> Tuple[Any, Any, Any, Any, Any, str]:
+    """Initialize database, API, and service layers."""
+    database = get_database_manager()
+    validator = ConfigValidator(db_manager=database, logger=logger)
     environment = str(cfg_helpers.config.get("ENVIRONMENT") or "production")
 
-    # Build API
     api = ApiWrapper.from_config(cfg=cfg_helpers.config, logger=logger)
 
-    # Configure API settings
     disable_waits = (
         cfg_helpers.config.get_bool("pr_disable_rate_limit_waits")
         if hasattr(cfg_helpers.config, "get_bool")
@@ -197,43 +145,31 @@ def initialize_infrastructure(
     if hasattr(api, "set_quotes_output_format"):
         api.set_quotes_output_format(fmt_quotes)
 
-    # Initialize services
-    token_repo = TokenService(db=db, config=cfg_helpers.config, logger=logger)
-    pool_repo = PoolService(db=db, config=cfg_helpers.config, logger=logger)
+    token_repo = TokenService(db=database, config=cfg_helpers.config, logger=logger)
+    pool_repo = PoolService(db=database, config=cfg_helpers.config, logger=logger)
 
-    # Configure dry-run mode
     try:
         get_bool = getattr(cfg_helpers.config, "get_bool", None)
-        is_dry_run = (
+        is_dry = (
             bool(get_bool("dry_run", False))
             if callable(get_bool)
             else bool(cfg_helpers.config.get("dry_run", False))
         )
-    except Exception:
-        is_dry_run = False
+    except (ValueError, TypeError, AttributeError):
+        is_dry = False
 
     if hasattr(token_repo, "set_dry_run"):
-        token_repo.set_dry_run(is_dry_run)
+        token_repo.set_dry_run(is_dry)
     if hasattr(pool_repo, "set_dry_run"):
-        pool_repo.set_dry_run(is_dry_run)
+        pool_repo.set_dry_run(is_dry)
 
-    return db, validator, api, token_repo, pool_repo, environment
+    return database, validator, api, token_repo, pool_repo, environment
 
 
 def fetch_active_tokens(
     token_repo: Any, cfg_helpers: Any, args: argparse.Namespace
 ) -> List[Dict[str, Any]]:
-    """
-    Fetch and filter active tokens from database.
-
-    Args:
-        token_repo: Token service instance
-        cfg_helpers: Configuration helpers
-        args: Command-line arguments
-
-    Returns:
-        List of token dictionaries
-    """
+    """Fetch and filter active tokens from database."""
     chain_num = cfg_helpers.config.get("gb_chain_number", 146)
     active_tokens = token_repo.pr_get_active_tokens(chain_num)
 
@@ -247,32 +183,16 @@ def fetch_active_tokens(
 
 async def process_token_batch(
     tokens: List[Dict[str, Any]],
-    db: Any,
+    database: Any,
     api: Any,
     token_repo: Any,
     pool_repo: Any,
     cfg_helpers: Any,
     logger: logging.Logger,
     run_id: str,
-    cycle_started_at: datetime,
+    cycle_start: datetime,
 ) -> Tuple[int, int]:
-    """
-    Process batch of tokens through the pipeline.
-
-    Args:
-        tokens: List of token dictionaries
-        db: Database manager
-        api: API wrapper
-        token_repo: Token service
-        pool_repo: Pool service
-        cfg_helpers: Configuration helpers
-        logger: Logger instance
-        run_id: Unique run identifier
-        cycle_started_at: Run start timestamp
-
-    Returns:
-        Tuple of (success_count, error_count)
-    """
+    """Process batch of tokens through the pipeline."""
     metrics = MetricsCollector()
     processor = TokenProcessor(api_manager=api, config=cfg_helpers.config, logger=logger)
 
@@ -283,48 +203,40 @@ async def process_token_batch(
         pool_repo=pool_repo,
         metrics=metrics,
         cfg=cfg_helpers.config,
-        cycle_started_at=cycle_started_at,
+        cycle_started_at=cycle_start,
         run_id=run_id,
-        db=db,
+        db=database,
     )
-    process_duration = (datetime.now(timezone.utc) - process_start).total_seconds() * 1000
+    duration = (datetime.now(timezone.utc) - process_start).total_seconds() * 1000
 
-    error_count = result.get("errors", 0) if result and isinstance(result, dict) else 0
-    success_count = len(tokens) - error_count
+    errors = result.get("errors", 0) if result and isinstance(result, dict) else 0
+    success = len(tokens) - errors
 
     log_performance_metric(
-        db,
+        database,
         run_id,
         "batch_process_tokens",
-        int(process_duration),
+        int(duration),
         len(tokens),
-        success_count,
-        error_count,
+        success,
+        errors,
         logger,
     )
 
     logger.info(
-        f"📊 Processed {len(tokens)} tokens in {process_duration/1000:.2f}s "
-        f"({success_count} success, {error_count} errors)"
+        "📊 Processed %d tokens in %.2fs (%d success, %d errors)",
+        len(tokens),
+        duration / 1000,
+        success,
+        errors,
     )
 
-    return success_count, error_count
+    return success, errors
 
 
 async def amain(args: argparse.Namespace) -> int:
     """
     Async main entry point - orchestrates pool data collection workflow.
-
-    Workflow:
-    1. Configure logging and load configuration
-    2. Initialize database, API, and services
-    3. Validate configuration
-    4. Fetch active tokens
-    5. Process tokens in batch
-    6. Track metrics and handle errors
-
-    Args:
-        args: Parsed command-line arguments
 
     Returns:
         Exit code (0=success, 1=error, 2=config error)
@@ -334,17 +246,12 @@ async def amain(args: argparse.Namespace) -> int:
     )
     logger = logging.getLogger("get_pools_runner")
 
-    # Setup configuration
-    cfg, cfg_helpers = setup_configuration(args, logger)
-    cycle_started_at = datetime.now(timezone.utc)
+    _, cfg_helpers = setup_configuration(args, logger)
+    cycle_start = datetime.now(timezone.utc)
 
-    # Initialize infrastructure
-    db, validator, api, token_repo, pool_repo, environment = initialize_infrastructure(
-        cfg_helpers, logger
-    )
+    db, validator, api, token_repo, pool_repo, env = initialize_infrastructure(cfg_helpers, logger)
 
-    # Validate configuration
-    report = validator.validate(environment=environment, runner=RunnerType.POOL)
+    report = validator.validate(environment=env, runner=RunnerType.POOL)
     logger.info("Configuration validation: %s", report.summary())
     if not report.ok():
         logger.error("Critical configuration issues. Exiting.")
@@ -364,26 +271,28 @@ async def amain(args: argparse.Namespace) -> int:
 
     exit_code = 0
     progress_key = 0
+    total_tokens = 0
+    success_count = 0
+    error_count = 0
 
     try:
         with perf.measure_operation("pool_runner_total"):
             with Timer("run"):
-                # Fetch tokens
                 active_tokens = fetch_active_tokens(token_repo, cfg_helpers, args)
                 total_tokens = len(active_tokens)
-                logger.info(f"🔍 Tokens to process: {total_tokens}")
+                logger.info("🔍 Tokens to process: %s", total_tokens)
 
-                # Track progress
                 try:
-                    sql = "INSERT INTO RunnerProgress (RpRunnerName, RpRunId, RpStartedAt, RpStatus, RpTokensTotal) VALUES ('pool_runner', %s, %s, 'running', %s)"
-                    db.execute_non_query(sql, (run_id, cycle_started_at, total_tokens))
+                    sql = """INSERT INTO RunnerProgress 
+                             (RpRunnerName, RpRunId, RpStartedAt, RpStatus, RpTokensTotal) 
+                             VALUES ('pool_runner', %s, %s, 'running', %s)"""
+                    db.execute_non_query(sql, (run_id, cycle_start, total_tokens))
                     result = db.execute_query("SELECT LAST_INSERT_ID() as id", None)
                     progress_key = int(result.rows[0]["id"])
-                    logger.info(f"📊 Created RunnerProgress record: {progress_key}")
-                except Exception as e:
-                    logger.debug(f"RunnerProgress tracking unavailable: {e}")
+                    logger.info("📊 Created RunnerProgress record: %s", progress_key)
+                except (ValueError, TypeError, KeyError, AttributeError) as e:
+                    logger.debug("RunnerProgress tracking unavailable: %s", e)
 
-                # Process tokens
                 if active_tokens:
                     success_count, error_count = await process_token_batch(
                         active_tokens,
@@ -394,60 +303,46 @@ async def amain(args: argparse.Namespace) -> int:
                         cfg_helpers,
                         logger,
                         run_id,
-                        cycle_started_at,
+                        cycle_start,
                     )
-                else:
-                    success_count, error_count = 0, 0
 
                 if args.once:
                     logger.info("🏁 --once flag detected — exiting after one batch.")
 
-    except Exception as e:
+    except (ValueError, TypeError, RuntimeError) as e:
         logger.exception("Runner failed: %s", e)
         error_count = 1
         exit_code = 1
         log_error_to_db(db, "pool_runner", str(e), traceback.format_exc(), logger)
 
     finally:
-        # Complete progress tracking
         if progress_key:
             try:
                 status = "completed" if exit_code == 0 else "failed"
-                sql = """
-                    UPDATE RunnerProgress 
-                    SET RpStatus = %s, RpCompletedAt = NOW(),
-                        RpTokensProcessed = %s, RpErrorCount = %s
-                    WHERE RpKey = %s
-                """
-                db.execute_non_query(
-                    sql,
-                    (
-                        status,
-                        locals().get("total_tokens", 0),
-                        locals().get("error_count", 0),
-                        progress_key,
-                    ),
-                )
-                logger.info(f"✅ RunnerProgress completed: {status}")
-            except Exception as e:
-                logger.debug(f"Could not update RunnerProgress: {e}")
+                sql = """UPDATE RunnerProgress 
+                         SET RpStatus = %s, RpCompletedAt = NOW(),
+                             RpTokensProcessed = %s, RpErrorCount = %s
+                         WHERE RpKey = %s"""
+                db.execute_non_query(sql, (status, total_tokens, error_count, progress_key))
+                logger.info("✅ RunnerProgress completed: %s", status)
+            except (ValueError, TypeError, RuntimeError) as e:
+                logger.debug("Could not update RunnerProgress: %s", e)
 
-        # Log total runtime
-        total_duration = (datetime.now(timezone.utc) - cycle_started_at).total_seconds() * 1000
+        duration = (datetime.now(timezone.utc) - cycle_start).total_seconds() * 1000
         log_performance_metric(
             db,
             run_id,
             "pool_runner_total",
-            int(total_duration),
-            locals().get("total_tokens", 0),
-            locals().get("success_count", 0),
-            locals().get("error_count", 0),
+            int(duration),
+            total_tokens,
+            success_count,
+            error_count,
             logger,
         )
 
         try:
             await api.close()
-        except Exception:
+        except (ValueError, TypeError, RuntimeError):
             pass
 
     logger.info("Performance metrics: %s", perf.get_performance_metrics())
@@ -455,12 +350,7 @@ async def amain(args: argparse.Namespace) -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> None:
-    """
-    Synchronous entry point - sets up async event loop.
-
-    Args:
-        argv: Optional command-line arguments
-    """
+    """Synchronous entry point - sets up async event loop."""
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
