@@ -1,5 +1,5 @@
 """
-Pool Runner - DexSwapX Liquidity Pool Data Collection
+Pool Runner - DexSwapX Liquidity Pool Data Collection - PHASE 1 with Docstrings
 
 This module implements the pool runner which fetches liquidity pool data
 from DexScreener and other sources, processes it, and stores it in the database.
@@ -16,6 +16,7 @@ Usage:
     python3 pool_runner.py --log-level DEBUG
 
 Author: DexSwapX Team
+Phase: 1 - Comprehensive Docstrings Added
 """
 
 #!/usr/bin/env python3
@@ -30,6 +31,7 @@ import sys
 import traceback
 import uuid
 from datetime import datetime, timezone
+from typing import List, Optional
 
 # new API stack
 from dexswapx.api.wrapper import ApiWrapper
@@ -51,6 +53,17 @@ from dexswapx.utils.helpers import PerformanceMonitor, Timer
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
+    """
+    Build command-line argument parser for pool runner.
+
+    Creates an argument parser with all CLI options for controlling
+    runner behavior including dry-run mode, token limits, offset,
+    logging level, execution mode (once or continuous), and database
+    logging configuration.
+
+    Returns:
+        argparse.ArgumentParser: Configured argument parser with all runner options
+    """
     p = argparse.ArgumentParser(description="DexSwapX Pool Runner")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--limit", type=int, default=0)
@@ -62,7 +75,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
 
 
 def log_error_to_db(db, component: str, message: str, stack_trace: str = None, logger=None):
-    """Log error to ErrorLog table"""
+    """
+    Log error information to ErrorLog database table.
+
+    Inserts error details into the ErrorLog table for persistent error tracking
+    and debugging. Generates unique error ID and captures stack trace if available.
+    Suppresses exceptions to avoid cascading failures during error logging.
+
+    Args:
+        db: Database manager instance for executing queries
+        component: Name of component where error occurred (e.g., "pool_runner")
+        message: Human-readable error message
+        stack_trace: Optional full stack trace as string
+        logger: Optional logger for debugging log failures
+    """
     try:
         import uuid
 
@@ -89,7 +115,23 @@ def log_performance_metric(
     errors: int,
     logger=None,
 ):
-    """Log performance metric to PerformanceMetrics table"""
+    """
+    Log performance metrics to PerformanceMetrics database table.
+
+    Records operation timing, throughput, and success/error counts for
+    performance monitoring and analysis. Used to track batch processing
+    efficiency and identify bottlenecks.
+
+    Args:
+        db: Database manager instance for executing queries
+        run_id: Unique identifier for this runner execution
+        operation: Name of operation being measured (e.g., "batch_process_tokens")
+        duration_ms: Operation duration in milliseconds
+        records: Total number of records processed
+        success: Number of successful operations
+        errors: Number of failed operations
+        logger: Optional logger for debugging log failures
+    """
     try:
         sql = """
             INSERT INTO PerformanceMetrics (
@@ -104,6 +146,31 @@ def log_performance_metric(
 
 
 async def amain(args: argparse.Namespace) -> int:
+    """
+    Async main entry point for pool runner workflow.
+
+    Orchestrates the complete pool data collection workflow:
+    1. Configure logging and load system configuration
+    2. Validate required configuration keys
+    3. Initialize database, API, and service layers
+    4. Fetch active tokens from database
+    5. Process each token (fetch pools, validate, store)
+    6. Track progress and performance metrics
+    7. Handle errors and cleanup resources
+
+    The function is designed to run either once (with --once flag) or
+    continuously in a loop. Progress is tracked in RunnerProgress table
+    and metrics are logged to PerformanceMetrics table.
+
+    Args:
+        args: Parsed command-line arguments containing runner configuration
+
+    Returns:
+        Exit code: 0 for success, 1 for runtime error, 2 for config error
+
+    Raises:
+        RuntimeError: If required configuration keys are missing
+    """
     LoggingManager.configure(
         level=getattr(logging, (args.log_level or "INFO").upper(), logging.INFO)
     )
@@ -373,10 +440,17 @@ async def amain(args: argparse.Namespace) -> int:
     return exit_code
 
 
-from typing import List, Optional
-
-
 def main(argv: Optional[List[str]] = None) -> None:
+    """
+    Synchronous main entry point - sets up async event loop.
+
+    Creates a new asyncio event loop, runs the async amain function,
+    and ensures proper cleanup of the event loop on exit. Propagates
+    the exit code from amain to the system.
+
+    Args:
+        argv: Optional command-line arguments (uses sys.argv if None)
+    """
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:

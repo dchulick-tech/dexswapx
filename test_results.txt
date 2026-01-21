@@ -1,0 +1,594 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.11.5, pytest-8.4.2, pluggy-1.6.0 -- /Library/Frameworks/Python.framework/Versions/3.11/bin/python3.11
+cachedir: .pytest_cache
+rootdir: /Users/dchulick/Wing/Sonic/Dex
+configfile: pytest.ini
+plugins: anyio-4.12.1, asyncio-1.1.0, xdist-3.8.0, cov-6.2.1, mock-3.14.1
+asyncio: mode=Mode.AUTO, asyncio_default_fixture_loop_scope=None, asyncio_default_test_loop_scope=function
+collecting ... collected 77 items
+
+tests/unit/test_pool_runner.py::test_import PASSED                       [  1%]
+tests/unit/test_pool_runner.py::test_create_config PASSED                [  2%]
+tests/unit/test_pool_runner.py::test_argument_parser PASSED              [  3%]
+tests/unit/test_pool_runner_MASSIVE.py::TestInitializeInfrastructure::test_successful_initialization PASSED [  5%]
+tests/unit/test_pool_runner_MASSIVE.py::TestAmainComprehensive::test_successful_run_with_tokens PASSED [  6%]
+tests/unit/test_pool_runner_MASSIVE.py::TestAmainComprehensive::test_config_validation_failure PASSED [  7%]
+tests/unit/test_pool_runner_MASSIVE.py::TestAmainComprehensive::test_empty_token_list PASSED [  9%]
+tests/unit/test_pool_runner_MASSIVE.py::TestAmainComprehensive::test_runtime_exception PASSED [ 10%]
+tests/unit/test_pool_runner_MASSIVE.py::TestAmainComprehensive::test_progress_tracking_enabled PASSED [ 11%]
+tests/unit/test_pool_runner_MASSIVE.py::TestErrorHandlingEdgeCases::test_log_error_with_type_error PASSED [ 12%]
+tests/unit/test_pool_runner_MASSIVE.py::TestErrorHandlingEdgeCases::test_log_metric_with_value_error PASSED [ 14%]
+tests/unit/test_pool_runner_MASSIVE.py::TestErrorHandlingEdgeCases::test_api_close_failure PASSED [ 15%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestErrorLoggingEdgeCases::test_log_error_runtime_exception PASSED [ 16%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestErrorLoggingEdgeCases::test_log_error_generic_exception FAILED [ 18%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestPerformanceLoggingEdgeCases::test_log_metric_runtime_error PASSED [ 19%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestPerformanceLoggingEdgeCases::test_log_metric_generic_exception FAILED [ 20%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestFetchActiveTokensEdgeCases::test_fetch_empty_result FAILED [ 22%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestFetchActiveTokensEdgeCases::test_fetch_with_limit_and_offset FAILED [ 23%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestProcessTokenBatchEdgeCases::test_empty_token_list FAILED [ 24%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestProcessTokenBatchEdgeCases::test_processing_exception FAILED [ 25%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestAmainValidationPath::test_amain_validation_fails FAILED [ 27%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestAmainNoTokensPath::test_amain_no_active_tokens FAILED [ 28%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestMainFunction::test_main_exit_code_zero FAILED [ 29%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestMainFunction::test_main_exit_code_one FAILED [ 31%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestArgParser::test_parser_dry_run PASSED [ 32%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestArgParser::test_parser_limit PASSED [ 33%]
+tests/unit/test_pool_runner_edge_cases_95.py::TestArgParser::test_parser_all_flags PASSED [ 35%]
+tests/unit/test_pool_runner_functional.py::TestFullWorkflow::test_amain_success_path PASSED [ 36%]
+tests/unit/test_pool_runner_functional.py::TestFullWorkflow::test_amain_config_error PASSED [ 37%]
+tests/unit/test_pool_runner_functional.py::TestFullWorkflow::test_amain_runtime_error PASSED [ 38%]
+tests/unit/test_pool_runner_functional.py::TestProcessTokenBatchCoverage::test_batch_with_no_errors PASSED [ 40%]
+tests/unit/test_pool_runner_functional.py::TestProcessTokenBatchCoverage::test_batch_with_all_errors PASSED [ 41%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_parser_creation PASSED [ 42%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_default_values PASSED [ 44%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_dry_run_flag PASSED [ 45%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_limit_argument PASSED [ 46%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_offset_argument PASSED [ 48%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_log_level_argument PASSED [ 49%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_once_flag PASSED [ 50%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_log_to_db_flag PASSED [ 51%]
+tests/unit/test_pool_runner_unit.py::TestBuildArgParser::test_combined_arguments PASSED [ 53%]
+tests/unit/test_pool_runner_unit.py::TestLogErrorToDb::test_successful_error_log PASSED [ 54%]
+tests/unit/test_pool_runner_unit.py::TestLogErrorToDb::test_error_log_with_logger PASSED [ 55%]
+tests/unit/test_pool_runner_unit.py::TestLogErrorToDb::test_error_log_handles_db_failure PASSED [ 57%]
+tests/unit/test_pool_runner_unit.py::TestLogErrorToDb::test_error_log_without_stack_trace PASSED [ 58%]
+tests/unit/test_pool_runner_unit.py::TestLogErrorToDb::test_error_id_is_uuid PASSED [ 59%]
+tests/unit/test_pool_runner_unit.py::TestLogPerformanceMetric::test_successful_metric_log PASSED [ 61%]
+tests/unit/test_pool_runner_unit.py::TestLogPerformanceMetric::test_metric_log_with_defaults PASSED [ 62%]
+tests/unit/test_pool_runner_unit.py::TestLogPerformanceMetric::test_metric_log_handles_db_failure PASSED [ 63%]
+tests/unit/test_pool_runner_unit.py::TestLogPerformanceMetric::test_metric_values_correct PASSED [ 64%]
+tests/unit/test_pool_runner_unit.py::TestFetchActiveTokens::test_fetch_without_filters PASSED [ 66%]
+tests/unit/test_pool_runner_unit.py::TestFetchActiveTokens::test_fetch_with_limit PASSED [ 67%]
+tests/unit/test_pool_runner_unit.py::TestFetchActiveTokens::test_fetch_with_offset PASSED [ 68%]
+tests/unit/test_pool_runner_unit.py::TestFetchActiveTokens::test_fetch_with_offset_and_limit PASSED [ 70%]
+tests/unit/test_pool_runner_unit.py::TestProcessTokenBatch::test_successful_batch_processing PASSED [ 71%]
+tests/unit/test_pool_runner_unit.py::TestProcessTokenBatch::test_batch_processing_with_errors PASSED [ 72%]
+tests/unit/test_pool_runner_unit.py::TestMain::test_main_creates_event_loop PASSED [ 74%]
+tests/unit/test_pool_runner_unit.py::TestMain::test_main_propagates_exit_code PASSED [ 75%]
+tests/unit/test_pool_runner_unit.py::TestEdgeCases::test_log_error_with_none_db PASSED [ 76%]
+tests/unit/test_pool_runner_unit.py::TestEdgeCases::test_fetch_tokens_empty_result PASSED [ 77%]
+tests/unit/test_pool_runner_unit.py::TestEdgeCases::test_negative_offset_handled PASSED [ 79%]
+tests/unit/test_realistic_apis.py::TestTokenProcessorRealistic::test_batch_process_tokens_with_empty_list PASSED [ 80%]
+tests/unit/test_realistic_apis.py::TestTokenProcessorRealistic::test_batch_process_tokens_with_single_token PASSED [ 81%]
+tests/unit/test_realistic_apis.py::TestTokenProcessorRealistic::test_batch_process_respects_config PASSED [ 83%]
+tests/unit/test_realistic_apis.py::TestTokenServiceRealistic::test_pr_get_active_tokens PASSED [ 84%]
+tests/unit/test_realistic_apis.py::TestTokenServiceRealistic::test_get_token_by_address PASSED [ 85%]
+tests/unit/test_realistic_apis.py::TestTokenServiceRealistic::test_set_dry_run PASSED [ 87%]
+tests/unit/test_realistic_apis.py::TestPoolServiceRealistic::test_init_with_keyword_args PASSED [ 88%]
+tests/unit/test_realistic_apis.py::TestPoolServiceRealistic::test_set_dry_run PASSED [ 89%]
+tests/unit/test_realistic_apis.py::TestPoolServiceRealistic::test_normalize_pool_platform PASSED [ 90%]
+tests/unit/test_realistic_apis.py::TestPoolRunnerCrudRealistic::test_init PASSED [ 92%]
+tests/unit/test_realistic_apis.py::TestPoolRunnerCrudRealistic::test_pr_get_pool_by_clean_address_row PASSED [ 93%]
+tests/unit/test_realistic_apis.py::TestDatabaseIntegration::test_execute_query_basic PASSED [ 94%]
+tests/unit/test_realistic_apis.py::TestDatabaseIntegration::test_execute_non_query_insert PASSED [ 96%]
+tests/unit/test_realistic_apis.py::TestDatabaseIntegration::test_transaction_rollback PASSED [ 97%]
+tests/unit/test_realistic_apis.py::TestConfigAndLogging::test_mock_config_get PASSED [ 98%]
+tests/unit/test_realistic_apis.py::TestConfigAndLogging::test_mock_logger_methods PASSED [100%]
+
+=================================== FAILURES ===================================
+__________ TestErrorLoggingEdgeCases.test_log_error_generic_exception __________
+tests/unit/test_pool_runner_edge_cases_95.py:35: in test_log_error_generic_exception
+    log_error_to_db(mock_db, "comp", "msg", "stack", mock_logger)
+src/runners/pool_runner.py:59: in log_error_to_db
+    db.execute_non_query(
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:1124: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:1128: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:1183: in _execute_mock_call
+    raise effect
+E   Exception: Error
+______ TestPerformanceLoggingEdgeCases.test_log_metric_generic_exception _______
+tests/unit/test_pool_runner_edge_cases_95.py:59: in test_log_metric_generic_exception
+    log_performance_metric(
+src/runners/pool_runner.py:85: in log_performance_metric
+    db.execute_non_query(sql, (run_id, operation, duration_ms, records, success, errors))
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:1124: in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:1128: in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:1183: in _execute_mock_call
+    raise effect
+E   Exception
+____________ TestFetchActiveTokensEdgeCases.test_fetch_empty_result ____________
+tests/unit/test_pool_runner_edge_cases_95.py:76: in test_fetch_empty_result
+    result = await fetch_active_tokens(mock_db, 0, 0, Mock())
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: fetch_active_tokens() takes 3 positional arguments but 4 were given
+_______ TestFetchActiveTokensEdgeCases.test_fetch_with_limit_and_offset ________
+tests/unit/test_pool_runner_edge_cases_95.py:86: in test_fetch_with_limit_and_offset
+    result = await fetch_active_tokens(mock_db, 10, 5, Mock())
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: fetch_active_tokens() takes 3 positional arguments but 4 were given
+_____________ TestProcessTokenBatchEdgeCases.test_empty_token_list _____________
+tests/unit/test_pool_runner_edge_cases_95.py:96: in test_empty_token_list
+    result = await process_token_batch(
+E   TypeError: process_token_batch() takes 9 positional arguments but 10 were given
+___________ TestProcessTokenBatchEdgeCases.test_processing_exception ___________
+tests/unit/test_pool_runner_edge_cases_95.py:119: in test_processing_exception
+    result = await process_token_batch(
+E   TypeError: process_token_batch() takes 9 positional arguments but 10 were given
+_____________ TestAmainValidationPath.test_amain_validation_fails ______________
+tests/unit/test_pool_runner_edge_cases_95.py:172: in test_amain_validation_fails
+    assert result == 1
+E   assert 2 == 1
+----------------------------- Captured stdout call -----------------------------
+2026-01-21 16:48:49 - INFO - get_pools_runner - Configuration validation: Failed
+2026-01-21 16:48:49 - ERROR - get_pools_runner - Critical configuration issues. Exiting.
+______________ TestAmainNoTokensPath.test_amain_no_active_tokens _______________
+tests/unit/test_pool_runner_edge_cases_95.py:216: in test_amain_no_active_tokens
+    result = await amain(args)
+             ^^^^^^^^^^^^^^^^^
+src/runners/pool_runner.py:291: in amain
+    progress_key = int(result.rows[0]["id"])
+                       ^^^^^^^^^^^^^^
+E   IndexError: list index out of range
+----------------------------- Captured stdout call -----------------------------
+2026-01-21 16:48:49 - INFO - get_pools_runner - Configuration validation: <Mock name='mock.summary()' id='4464123856'>
+2026-01-21 16:48:49 - INFO - get_pools_runner - 🔍 Tokens to process: 0
+__________________ TestMainFunction.test_main_exit_code_zero ___________________
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:950: in assert_called_once_with
+    raise AssertionError(msg)
+E   AssertionError: Expected 'exit' to be called once. Called 2 times.
+E   Calls: [call(2), call(0)].
+
+During handling of the above exception, another exception occurred:
+tests/unit/test_pool_runner_edge_cases_95.py:231: in test_main_exit_code_zero
+    mock_exit.assert_called_once_with(0)
+E   AssertionError: Expected 'exit' to be called once. Called 2 times.
+E   Calls: [call(2), call(0)].
+----------------------------- Captured stdout call -----------------------------
+2026-01-21 16:48:49 - INFO - dexswapx.database.config - Loaded ROWS 295
+2026-01-21 16:48:49 - INFO - dexswapx.database.config - Loaded 295 configuration entries from SystemConfig
+2026-01-21 16:48:49 - INFO - dexswapx.database.config - Loaded ROWS 295
+2026-01-21 16:48:49 - INFO - dexswapx.database.config - Loaded 295 configuration entries from SystemConfig
+2026-01-21 16:48:49 - INFO - dexswapx.database.mysql.manager.default - Initialized MySQL manager for runner: default
+2026-01-21 16:48:49 - INFO - dexswapx.database.mysql.manager.default - Active environment resolved: production
+2026-01-21 16:48:49 - INFO - dexswapx.database.mysql.executor.default - DB(dd_) retry=5 base_ms=200 max_ms=2000 jitter_ms=100 q_to=30.0s lock_wait=30s read_to=60s write_to=60s chunk=1000 pool=10
+2026-01-21 16:48:49 - INFO - dexswapx.database.mysql.manager.default - Executor initialized for env=production
+2026-01-21 16:48:49 - INFO - get_pools_runner - Alchemy base set to: https://sonic-mainnet.g.alchemy.com/v2/owZgBGtsfDiQHygqJU1hn
+2026-01-21 16:48:49 - INFO - get_pools_runner - API facade initialized successfully
+2026-01-21 16:48:50 - INFO - get_pools_runner - Configuration validation: {'environment': 'production', 'runner': 'pool_runner', 'ok': True, 'counts': {'errors': 0, 'warnings': 4, 'infos': 0}, 'issues': [{'key': 'event_indexer_version', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}, {'key': 'event_indexer_last_run_ts', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}, {'key': 'warn_semaphore_wait_ms', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}, {'key': 'http_session_recycle_n', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}]}
+2026-01-21 16:48:50 - INFO - get_pools_runner - 🔍 Tokens to process: 67
+2026-01-21 16:48:50 - INFO - get_pools_runner - 📊 Created RunnerProgress record: 74
+2026-01-21 16:48:50 - INFO - get_pools_runner - 🔄 Processing with concurrency: 10
+2026-01-21 16:48:50 - INFO - get_pools_runner - 🔍 Token Key processing 1
+2026-01-21 16:48:53 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:48:53 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:48:53 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:48:53 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:48:53 - INFO - get_pools_runner - -> Skipped LCW 1 TkIsLcw = 0...
+2026-01-21 16:48:53 - INFO - get_pools_runner - 🔍 Token Key processing 2
+2026-01-21 16:48:54 - INFO - get_pools_runner - 🔍 Token Key processing 3
+2026-01-21 16:48:56 - INFO - get_pools_runner - -> Skipped LCW 3 TkIsLcw = 0...
+2026-01-21 16:48:56 - INFO - get_pools_runner - 🔍 Token Key processing 4
+2026-01-21 16:48:57 - INFO - get_pools_runner - 🔍 Token Key processing 5
+2026-01-21 16:48:58 - INFO - get_pools_runner - 🔍 Token Key processing 6
+2026-01-21 16:48:59 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:48:59 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:48:59 - INFO - get_pools_runner - -> Skipped LCW 6 TkIsLcw = 0...
+2026-01-21 16:48:59 - INFO - get_pools_runner - 🔍 Token Key processing 7
+2026-01-21 16:49:00 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:00 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:00 - INFO - get_pools_runner - -> Skipped LCW 7 TkIsLcw = 0...
+2026-01-21 16:49:00 - INFO - get_pools_runner - 🔍 Token Key processing 8
+2026-01-21 16:49:02 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:02 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:02 - INFO - get_pools_runner - -> Skipped LCW 8 TkIsLcw = 0...
+2026-01-21 16:49:02 - INFO - get_pools_runner - 🔍 Token Key processing 9
+2026-01-21 16:49:03 - INFO - get_pools_runner - -> Skipped LCW 9 TkIsLcw = 0...
+2026-01-21 16:49:03 - INFO - get_pools_runner - 🔍 Token Key processing 10
+2026-01-21 16:49:04 - INFO - get_pools_runner - 🔍 Token Key processing 11
+2026-01-21 16:49:05 - INFO - get_pools_runner - 🔍 Token Key processing 12
+2026-01-21 16:49:07 - INFO - get_pools_runner - 🔍 Token Key processing 13
+2026-01-21 16:49:08 - INFO - get_pools_runner - 🔍 Token Key processing 14
+2026-01-21 16:49:09 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:09 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:09 - INFO - get_pools_runner - -> Skipped LCW 14 TkIsLcw = 0...
+2026-01-21 16:49:09 - INFO - get_pools_runner - 🔍 Token Key processing 15
+2026-01-21 16:49:10 - INFO - get_pools_runner - -> Skipped LCW 15 TkIsLcw = 0...
+2026-01-21 16:49:10 - INFO - get_pools_runner - 🔍 Token Key processing 16
+2026-01-21 16:49:11 - INFO - get_pools_runner - 🔍 Token Key processing 17
+2026-01-21 16:49:12 - INFO - get_pools_runner - -> Skipped LCW 17 TkIsLcw = 0...
+2026-01-21 16:49:12 - INFO - get_pools_runner - 🔍 Token Key processing 18
+2026-01-21 16:49:14 - INFO - get_pools_runner - 🔍 Token Key processing 19
+2026-01-21 16:49:16 - INFO - get_pools_runner - 🔍 Token Key processing 20
+2026-01-21 16:49:17 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:17 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:17 - INFO - get_pools_runner - -> Skipped LCW 20 TkIsLcw = 0...
+2026-01-21 16:49:17 - INFO - get_pools_runner - 🔍 Token Key processing 21
+2026-01-21 16:49:19 - INFO - get_pools_runner - 🔍 Token Key processing 22
+2026-01-21 16:49:20 - INFO - get_pools_runner - 🔍 Token Key processing 23
+2026-01-21 16:49:21 - INFO - get_pools_runner - 🔍 Token Key processing 24
+2026-01-21 16:49:22 - INFO - get_pools_runner - 🔍 Token Key processing 25
+2026-01-21 16:49:23 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:23 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:23 - INFO - get_pools_runner - -> Skipped LCW 25 TkIsLcw = 0...
+2026-01-21 16:49:23 - INFO - get_pools_runner - 🔍 Token Key processing 26
+2026-01-21 16:49:24 - INFO - get_pools_runner - -> Skipped LCW 26 TkIsLcw = 0...
+2026-01-21 16:49:24 - INFO - get_pools_runner - 🔍 Token Key processing 27
+2026-01-21 16:49:26 - INFO - get_pools_runner - -> Skipped LCW 27 TkIsLcw = 0...
+2026-01-21 16:49:26 - INFO - get_pools_runner - 🔍 Token Key processing 28
+2026-01-21 16:49:27 - INFO - get_pools_runner - 🔍 Token Key processing 29
+2026-01-21 16:49:29 - INFO - get_pools_runner - 🔍 Token Key processing 30
+2026-01-21 16:49:30 - INFO - get_pools_runner - -> Skipped LCW 30 TkIsLcw = 0...
+2026-01-21 16:49:30 - INFO - get_pools_runner - 🔍 Token Key processing 31
+2026-01-21 16:49:31 - INFO - get_pools_runner - 🔍 Token Key processing 32
+2026-01-21 16:49:32 - INFO - get_pools_runner - -> Skipped LCW 32 TkIsLcw = 0...
+2026-01-21 16:49:32 - INFO - get_pools_runner - 🔍 Token Key processing 33
+2026-01-21 16:49:33 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:33 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:49:33 - INFO - get_pools_runner - -> Skipped LCW 33 TkIsLcw = 0...
+2026-01-21 16:49:33 - INFO - get_pools_runner - 🔍 Token Key processing 34
+2026-01-21 16:49:34 - INFO - get_pools_runner - 🔍 Token Key processing 35
+2026-01-21 16:49:36 - INFO - get_pools_runner - 🔍 Token Key processing 36
+2026-01-21 16:49:37 - INFO - get_pools_runner - 🔍 Token Key processing 37
+2026-01-21 16:49:38 - INFO - get_pools_runner - 🔍 Token Key processing 38
+2026-01-21 16:49:39 - INFO - get_pools_runner - 🔍 Token Key processing 39
+2026-01-21 16:49:40 - INFO - get_pools_runner - 🔍 Token Key processing 40
+2026-01-21 16:49:41 - INFO - get_pools_runner - 🔍 Token Key processing 41
+2026-01-21 16:49:42 - INFO - get_pools_runner - -> Skipped LCW 41 TkIsLcw = 0...
+2026-01-21 16:49:42 - INFO - get_pools_runner - 🔍 Token Key processing 42
+2026-01-21 16:49:43 - INFO - get_pools_runner - -> Skipped LCW 42 TkIsLcw = 0...
+2026-01-21 16:49:43 - INFO - get_pools_runner - 🔍 Token Key processing 43
+2026-01-21 16:49:44 - INFO - get_pools_runner - 🔍 Token Key processing 44
+2026-01-21 16:49:45 - INFO - get_pools_runner - 🔍 Token Key processing 45
+2026-01-21 16:49:47 - INFO - get_pools_runner - -> Skipped LCW 45 TkIsLcw = 0...
+2026-01-21 16:49:47 - INFO - get_pools_runner - 🔍 Token Key processing 46
+2026-01-21 16:49:48 - INFO - get_pools_runner - 🔍 Token Key processing 47
+2026-01-21 16:49:49 - INFO - get_pools_runner - 🔍 Token Key processing 48
+2026-01-21 16:49:51 - INFO - get_pools_runner - -> Skipped LCW 48 TkIsLcw = 0...
+2026-01-21 16:49:51 - INFO - get_pools_runner - 🔍 Token Key processing 49
+2026-01-21 16:49:52 - INFO - get_pools_runner - 🔍 Token Key processing 50
+2026-01-21 16:49:53 - INFO - get_pools_runner - 🔍 Token Key processing 51
+2026-01-21 16:49:54 - INFO - get_pools_runner - 🔍 Token Key processing 52
+2026-01-21 16:49:55 - INFO - get_pools_runner - 🔍 Token Key processing 53
+2026-01-21 16:49:56 - INFO - get_pools_runner - -> Skipped LCW 53 TkIsLcw = 0...
+2026-01-21 16:49:56 - INFO - get_pools_runner - 🔍 Token Key processing 54
+2026-01-21 16:49:57 - INFO - get_pools_runner - 🔍 Token Key processing 55
+2026-01-21 16:49:59 - INFO - get_pools_runner - 🔍 Token Key processing 56
+2026-01-21 16:50:00 - INFO - get_pools_runner - 🔍 Token Key processing 57
+2026-01-21 16:50:01 - INFO - get_pools_runner - 🔍 Token Key processing 58
+2026-01-21 16:50:02 - INFO - get_pools_runner - 🔍 Token Key processing 59
+2026-01-21 16:50:03 - INFO - get_pools_runner - 🔍 Token Key processing 60
+2026-01-21 16:50:04 - INFO - get_pools_runner - 🔍 Token Key processing 61
+2026-01-21 16:50:06 - INFO - get_pools_runner - 🔍 Token Key processing 62
+2026-01-21 16:50:06 - INFO - get_pools_runner - 🔍 Token Key processing 63
+2026-01-21 16:50:08 - INFO - get_pools_runner - 🔍 Token Key processing 64
+2026-01-21 16:50:10 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:10 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:10 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:10 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:10 - INFO - get_pools_runner - -> Skipped LCW 64 TkIsLcw = 0...
+2026-01-21 16:50:10 - INFO - get_pools_runner - 🔍 Token Key processing 65
+2026-01-21 16:50:11 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:11 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:11 - INFO - get_pools_runner - -> Skipped LCW 65 TkIsLcw = 0...
+2026-01-21 16:50:11 - INFO - get_pools_runner - 🔍 Token Key processing 66
+2026-01-21 16:50:12 - INFO - get_pools_runner - 🔍 Token Key processing 67
+2026-01-21 16:50:13 - INFO - get_pools_runner - 📊 Processed 67 tokens in 83.36s (67 success, 0 errors)
+2026-01-21 16:50:13 - INFO - get_pools_runner - ✅ RunnerProgress completed: completed
+2026-01-21 16:50:13 - INFO - get_pools_runner - Performance metrics: {'operations': {'pool_runner_total': {'total_calls': 1.0, 'successful_calls': 1.0, 'total_duration_ms': 83396.29675000015, 'min_duration_ms': 83396.29675000015, 'max_duration_ms': 83396.29675000015, 'avg_duration_ms': 83396.29675000015}}, 'total_operations': 1, 'total_successful': 1, 'overall_success_rate': 100.0}
+----------------------------- Captured stderr call -----------------------------
+usage: pytest [-h] [--dry-run] [--limit LIMIT] [--offset OFFSET]
+              [--log-level LOG_LEVEL] [--once] [--log-to-db]
+pytest: error: unrecognized arguments: tests/unit/ --cov=runners.pool_runner --cov-report=term-missing --cov-report=html:reports/coverage --cov-fail-under=93 -v
+___________________ TestMainFunction.test_main_exit_code_one ___________________
+/Library/Frameworks/Python.framework/Versions/3.11/lib/python3.11/unittest/mock.py:950: in assert_called_once_with
+    raise AssertionError(msg)
+E   AssertionError: Expected 'exit' to be called once. Called 2 times.
+E   Calls: [call(2), call(0)].
+
+During handling of the above exception, another exception occurred:
+tests/unit/test_pool_runner_edge_cases_95.py:241: in test_main_exit_code_one
+    mock_exit.assert_called_once_with(1)
+E   AssertionError: Expected 'exit' to be called once. Called 2 times.
+E   Calls: [call(2), call(0)].
+E   
+E   pytest introspection follows:
+E   
+E   Args:
+E   assert (0,) == (1,)
+E     
+E     At index 0 diff: 0 != 1
+E     
+E     Full diff:
+E       (
+E     -     1,
+E     ?     ^
+E     +     0,
+E     ?     ^
+E       )
+----------------------------- Captured stdout call -----------------------------
+2026-01-21 16:50:13 - INFO - dexswapx.database.config - Loaded ROWS 295
+2026-01-21 16:50:13 - INFO - dexswapx.database.config - Loaded 295 configuration entries from SystemConfig
+2026-01-21 16:50:13 - INFO - dexswapx.database.mysql.manager.default - Initialized MySQL manager for runner: default
+2026-01-21 16:50:13 - INFO - dexswapx.database.mysql.manager.default - Active environment resolved: production
+2026-01-21 16:50:13 - INFO - dexswapx.database.mysql.executor.default - DB(dd_) retry=5 base_ms=200 max_ms=2000 jitter_ms=100 q_to=30.0s lock_wait=30s read_to=60s write_to=60s chunk=1000 pool=10
+2026-01-21 16:50:13 - INFO - dexswapx.database.mysql.manager.default - Executor initialized for env=production
+2026-01-21 16:50:13 - INFO - get_pools_runner - Alchemy base set to: https://sonic-mainnet.g.alchemy.com/v2/owZgBGtsfDiQHygqJU1hn
+2026-01-21 16:50:13 - INFO - get_pools_runner - API facade initialized successfully
+2026-01-21 16:50:13 - INFO - get_pools_runner - Configuration validation: {'environment': 'production', 'runner': 'pool_runner', 'ok': True, 'counts': {'errors': 0, 'warnings': 4, 'infos': 0}, 'issues': [{'key': 'event_indexer_version', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}, {'key': 'event_indexer_last_run_ts', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}, {'key': 'warn_semaphore_wait_ms', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}, {'key': 'http_session_recycle_n', 'message': "Key does not start with an approved prefix ('al_', 'api_', 'ay_', 'dd_', 'dex_', 'et_', 'fw_', 'ga_', 'gb_', 'lcw_', 'log_', 'nn_', 'pm_', 'pr_', 'rt_', 'va_')", 'severity': 'WARN'}]}
+2026-01-21 16:50:13 - INFO - get_pools_runner - 🔍 Tokens to process: 67
+2026-01-21 16:50:13 - INFO - get_pools_runner - 📊 Created RunnerProgress record: 75
+2026-01-21 16:50:13 - INFO - get_pools_runner - 🔄 Processing with concurrency: 10
+2026-01-21 16:50:13 - INFO - get_pools_runner - 🔍 Token Key processing 1
+2026-01-21 16:50:14 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:14 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:14 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:14 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:14 - INFO - get_pools_runner - -> Skipped LCW 1 TkIsLcw = 0...
+2026-01-21 16:50:14 - INFO - get_pools_runner - 🔍 Token Key processing 2
+2026-01-21 16:50:16 - INFO - get_pools_runner - 🔍 Token Key processing 3
+2026-01-21 16:50:17 - INFO - get_pools_runner - -> Skipped LCW 3 TkIsLcw = 0...
+2026-01-21 16:50:17 - INFO - get_pools_runner - 🔍 Token Key processing 4
+2026-01-21 16:50:18 - INFO - get_pools_runner - 🔍 Token Key processing 5
+2026-01-21 16:50:19 - INFO - get_pools_runner - 🔍 Token Key processing 6
+2026-01-21 16:50:20 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:20 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:20 - INFO - get_pools_runner - -> Skipped LCW 6 TkIsLcw = 0...
+2026-01-21 16:50:20 - INFO - get_pools_runner - 🔍 Token Key processing 7
+2026-01-21 16:50:22 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:22 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:22 - INFO - get_pools_runner - -> Skipped LCW 7 TkIsLcw = 0...
+2026-01-21 16:50:22 - INFO - get_pools_runner - 🔍 Token Key processing 8
+2026-01-21 16:50:23 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:23 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:23 - INFO - get_pools_runner - -> Skipped LCW 8 TkIsLcw = 0...
+2026-01-21 16:50:23 - INFO - get_pools_runner - 🔍 Token Key processing 9
+2026-01-21 16:50:24 - INFO - get_pools_runner - -> Skipped LCW 9 TkIsLcw = 0...
+2026-01-21 16:50:24 - INFO - get_pools_runner - 🔍 Token Key processing 10
+2026-01-21 16:50:25 - INFO - get_pools_runner - 🔍 Token Key processing 11
+2026-01-21 16:50:26 - INFO - get_pools_runner - 🔍 Token Key processing 12
+2026-01-21 16:50:27 - INFO - get_pools_runner - 🔍 Token Key processing 13
+2026-01-21 16:50:28 - INFO - get_pools_runner - 🔍 Token Key processing 14
+2026-01-21 16:50:30 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:30 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:30 - INFO - get_pools_runner - -> Skipped LCW 14 TkIsLcw = 0...
+2026-01-21 16:50:30 - INFO - get_pools_runner - 🔍 Token Key processing 15
+2026-01-21 16:50:31 - INFO - get_pools_runner - -> Skipped LCW 15 TkIsLcw = 0...
+2026-01-21 16:50:31 - INFO - get_pools_runner - 🔍 Token Key processing 16
+2026-01-21 16:50:32 - INFO - get_pools_runner - 🔍 Token Key processing 17
+2026-01-21 16:50:33 - INFO - get_pools_runner - -> Skipped LCW 17 TkIsLcw = 0...
+2026-01-21 16:50:33 - INFO - get_pools_runner - 🔍 Token Key processing 18
+2026-01-21 16:50:34 - INFO - get_pools_runner - 🔍 Token Key processing 19
+2026-01-21 16:50:35 - INFO - get_pools_runner - 🔍 Token Key processing 20
+2026-01-21 16:50:36 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:36 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:37 - INFO - get_pools_runner - -> Skipped LCW 20 TkIsLcw = 0...
+2026-01-21 16:50:37 - INFO - get_pools_runner - 🔍 Token Key processing 21
+2026-01-21 16:50:38 - INFO - get_pools_runner - 🔍 Token Key processing 22
+2026-01-21 16:50:39 - INFO - get_pools_runner - 🔍 Token Key processing 23
+2026-01-21 16:50:40 - INFO - get_pools_runner - 🔍 Token Key processing 24
+2026-01-21 16:50:41 - INFO - get_pools_runner - 🔍 Token Key processing 25
+2026-01-21 16:50:42 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:42 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:42 - INFO - get_pools_runner - -> Skipped LCW 25 TkIsLcw = 0...
+2026-01-21 16:50:42 - INFO - get_pools_runner - 🔍 Token Key processing 26
+2026-01-21 16:50:43 - INFO - get_pools_runner - -> Skipped LCW 26 TkIsLcw = 0...
+2026-01-21 16:50:43 - INFO - get_pools_runner - 🔍 Token Key processing 27
+2026-01-21 16:50:45 - INFO - get_pools_runner - -> Skipped LCW 27 TkIsLcw = 0...
+2026-01-21 16:50:45 - INFO - get_pools_runner - 🔍 Token Key processing 28
+2026-01-21 16:50:47 - INFO - get_pools_runner - 🔍 Token Key processing 29
+2026-01-21 16:50:48 - INFO - get_pools_runner - 🔍 Token Key processing 30
+2026-01-21 16:50:49 - INFO - get_pools_runner - -> Skipped LCW 30 TkIsLcw = 0...
+2026-01-21 16:50:49 - INFO - get_pools_runner - 🔍 Token Key processing 31
+2026-01-21 16:50:50 - INFO - get_pools_runner - 🔍 Token Key processing 32
+2026-01-21 16:50:51 - INFO - get_pools_runner - -> Skipped LCW 32 TkIsLcw = 0...
+2026-01-21 16:50:51 - INFO - get_pools_runner - 🔍 Token Key processing 33
+2026-01-21 16:50:52 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:52 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:50:52 - INFO - get_pools_runner - -> Skipped LCW 33 TkIsLcw = 0...
+2026-01-21 16:50:52 - INFO - get_pools_runner - 🔍 Token Key processing 34
+2026-01-21 16:50:54 - INFO - get_pools_runner - 🔍 Token Key processing 35
+2026-01-21 16:50:55 - INFO - get_pools_runner - 🔍 Token Key processing 36
+2026-01-21 16:50:56 - INFO - get_pools_runner - 🔍 Token Key processing 37
+2026-01-21 16:50:57 - INFO - get_pools_runner - 🔍 Token Key processing 38
+2026-01-21 16:50:58 - INFO - get_pools_runner - 🔍 Token Key processing 39
+2026-01-21 16:51:00 - INFO - get_pools_runner - 🔍 Token Key processing 40
+2026-01-21 16:51:02 - INFO - get_pools_runner - 🔍 Token Key processing 41
+2026-01-21 16:51:03 - INFO - get_pools_runner - -> Skipped LCW 41 TkIsLcw = 0...
+2026-01-21 16:51:03 - INFO - get_pools_runner - 🔍 Token Key processing 42
+2026-01-21 16:51:04 - INFO - get_pools_runner - -> Skipped LCW 42 TkIsLcw = 0...
+2026-01-21 16:51:04 - INFO - get_pools_runner - 🔍 Token Key processing 43
+2026-01-21 16:51:05 - INFO - get_pools_runner - 🔍 Token Key processing 44
+2026-01-21 16:51:06 - INFO - get_pools_runner - 🔍 Token Key processing 45
+2026-01-21 16:51:08 - INFO - get_pools_runner - -> Skipped LCW 45 TkIsLcw = 0...
+2026-01-21 16:51:08 - INFO - get_pools_runner - 🔍 Token Key processing 46
+2026-01-21 16:51:09 - INFO - get_pools_runner - 🔍 Token Key processing 47
+2026-01-21 16:51:10 - INFO - get_pools_runner - 🔍 Token Key processing 48
+2026-01-21 16:51:11 - INFO - get_pools_runner - -> Skipped LCW 48 TkIsLcw = 0...
+2026-01-21 16:51:11 - INFO - get_pools_runner - 🔍 Token Key processing 49
+2026-01-21 16:51:12 - INFO - get_pools_runner - 🔍 Token Key processing 50
+2026-01-21 16:51:13 - INFO - get_pools_runner - 🔍 Token Key processing 51
+2026-01-21 16:51:14 - INFO - get_pools_runner - 🔍 Token Key processing 52
+2026-01-21 16:51:15 - INFO - get_pools_runner - 🔍 Token Key processing 53
+2026-01-21 16:51:16 - INFO - get_pools_runner - -> Skipped LCW 53 TkIsLcw = 0...
+2026-01-21 16:51:16 - INFO - get_pools_runner - 🔍 Token Key processing 54
+2026-01-21 16:51:18 - INFO - get_pools_runner - 🔍 Token Key processing 55
+2026-01-21 16:51:19 - INFO - get_pools_runner - 🔍 Token Key processing 56
+2026-01-21 16:51:21 - INFO - get_pools_runner - 🔍 Token Key processing 57
+2026-01-21 16:51:22 - INFO - get_pools_runner - 🔍 Token Key processing 58
+2026-01-21 16:51:24 - INFO - get_pools_runner - 🔍 Token Key processing 59
+2026-01-21 16:51:25 - INFO - get_pools_runner - 🔍 Token Key processing 60
+2026-01-21 16:51:26 - INFO - get_pools_runner - 🔍 Token Key processing 61
+2026-01-21 16:51:27 - INFO - get_pools_runner - 🔍 Token Key processing 62
+2026-01-21 16:51:28 - INFO - get_pools_runner - 🔍 Token Key processing 63
+2026-01-21 16:51:32 - INFO - get_pools_runner - 🔍 Token Key processing 64
+2026-01-21 16:51:33 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:51:33 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:51:33 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:51:33 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:51:33 - INFO - get_pools_runner - -> Skipped LCW 64 TkIsLcw = 0...
+2026-01-21 16:51:33 - INFO - get_pools_runner - 🔍 Token Key processing 65
+2026-01-21 16:51:34 - ERROR - dexswapx.database.mysql.executor.default - Non-query failed (default) code=1054: 
+            UPDATE Pools
+               SET PoTvl = COALESCE(%s, PoTvl),
+                   PoVolume24h = COALESCE(%s, PoVolume24h),
+                   PoPriceChange24h = COALESCE(%s, PoPriceChange24... Error: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:51:34 - WARNING - get_pools_runner - Pool upsert failed for: Non-query execution failed: (1054, "Unknown column 'SeTitle' in 'field list'")
+2026-01-21 16:51:34 - INFO - get_pools_runner - -> Skipped LCW 65 TkIsLcw = 0...
+2026-01-21 16:51:34 - INFO - get_pools_runner - 🔍 Token Key processing 66
+2026-01-21 16:51:35 - INFO - get_pools_runner - 🔍 Token Key processing 67
+2026-01-21 16:51:36 - INFO - get_pools_runner - 📊 Processed 67 tokens in 83.02s (67 success, 0 errors)
+2026-01-21 16:51:36 - INFO - get_pools_runner - ✅ RunnerProgress completed: completed
+2026-01-21 16:51:36 - INFO - get_pools_runner - Performance metrics: {'operations': {'pool_runner_total': {'total_calls': 1.0, 'successful_calls': 1.0, 'total_duration_ms': 83035.06045799986, 'min_duration_ms': 83035.06045799986, 'max_duration_ms': 83035.06045799986, 'avg_duration_ms': 83035.06045799986}}, 'total_operations': 1, 'total_successful': 1, 'overall_success_rate': 100.0}
+----------------------------- Captured stderr call -----------------------------
+usage: pytest [-h] [--dry-run] [--limit LIMIT] [--offset OFFSET]
+              [--log-level LOG_LEVEL] [--once] [--log-to-db]
+pytest: error: unrecognized arguments: tests/unit/ --cov=runners.pool_runner --cov-report=term-missing --cov-report=html:reports/coverage --cov-fail-under=93 -v
+================================ tests coverage ================================
+_______________ coverage: platform darwin, python 3.11.5-final-0 _______________
+
+Name                         Stmts   Miss  Cover   Missing
+----------------------------------------------------------
+src/runners/pool_runner.py     170      6    96%   102, 158-159, 328-329, 363
+----------------------------------------------------------
+TOTAL                          170      6    96%
+Coverage HTML written to dir reports/coverage
+Required test coverage of 93% reached. Total coverage: 96.47%
+=========================== short test summary info ============================
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestErrorLoggingEdgeCases::test_log_error_generic_exception - Exception: Error
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestPerformanceLoggingEdgeCases::test_log_metric_generic_exception - Exception
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestFetchActiveTokensEdgeCases::test_fetch_empty_result - TypeError: fetch_active_tokens() takes 3 positional arguments but 4 were given
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestFetchActiveTokensEdgeCases::test_fetch_with_limit_and_offset - TypeError: fetch_active_tokens() takes 3 positional arguments but 4 were given
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestProcessTokenBatchEdgeCases::test_empty_token_list - TypeError: process_token_batch() takes 9 positional arguments but 10 were given
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestProcessTokenBatchEdgeCases::test_processing_exception - TypeError: process_token_batch() takes 9 positional arguments but 10 were given
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestAmainValidationPath::test_amain_validation_fails - assert 2 == 1
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestAmainNoTokensPath::test_amain_no_active_tokens - IndexError: list index out of range
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestMainFunction::test_main_exit_code_zero - AssertionError: Expected 'exit' to be called once. Called 2 times.
+Calls: [call(2), call(0)].
+FAILED tests/unit/test_pool_runner_edge_cases_95.py::TestMainFunction::test_main_exit_code_one - AssertionError: Expected 'exit' to be called once. Called 2 times.
+Calls: [call(2), call(0)].
+
+pytest introspection follows:
+
+Args:
+assert (0,) == (1,)
+  
+  At index 0 diff: 0 != 1
+  
+  Full diff:
+    (
+  -     1,
+  ?     ^
+  +     0,
+  ?     ^
+    )
+================== 10 failed, 67 passed in 172.21s (0:02:52) ===================

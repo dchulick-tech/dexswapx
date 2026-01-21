@@ -51,7 +51,7 @@ def log_error_to_db(
     """Log error to ErrorLog database table."""
     try:
         sql = """
-            INSERT INTO ErrorLog 
+            INSERT INTO ErrorLog
             (ElErrorId, ElErrorType, ElSource, ElSeverity, ElMessage, ElStackTrace)
             VALUES (%s, %s, %s, %s, %s, %s)
         """
@@ -283,8 +283,8 @@ async def amain(args: argparse.Namespace) -> int:
                 logger.info("🔍 Tokens to process: %s", total_tokens)
 
                 try:
-                    sql = """INSERT INTO RunnerProgress 
-                             (RpRunnerName, RpRunId, RpStartedAt, RpStatus, RpTokensTotal) 
+                    sql = """INSERT INTO RunnerProgress
+                             (RpRunnerName, RpRunId, RpStartedAt, RpStatus, RpTokensTotal)
                              VALUES ('pool_runner', %s, %s, 'running', %s)"""
                     db.execute_non_query(sql, (run_id, cycle_start, total_tokens))
                     result = db.execute_query("SELECT LAST_INSERT_ID() as id", None)
@@ -319,7 +319,7 @@ async def amain(args: argparse.Namespace) -> int:
         if progress_key:
             try:
                 status = "completed" if exit_code == 0 else "failed"
-                sql = """UPDATE RunnerProgress 
+                sql = """UPDATE RunnerProgress
                          SET RpStatus = %s, RpCompletedAt = NOW(),
                              RpTokensProcessed = %s, RpErrorCount = %s
                          WHERE RpKey = %s"""
