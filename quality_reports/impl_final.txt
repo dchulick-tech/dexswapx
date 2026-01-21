@@ -1,0 +1,31 @@
+************* Module getlog_abi_runner_impl
+src/dexswapx/runners/getlog_abi_runner_impl.py:23:0: E0001: Cannot import 'dexswapx.processors.getlog_abi_processor' due to 'unmatched ')' (dexswapx.processors.getlog_abi_processor, line 368)' (syntax-error)
+src/dexswapx/runners/getlog_abi_runner_impl.py:23:0: E0611: No name 'getlog_abi_processor' in module 'dexswapx.processors' (no-name-in-module)
+src/dexswapx/runners/getlog_abi_runner_impl.py:75:11: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:70:8: W0612: Unused variable 'cfg' (unused-variable)
+src/dexswapx/runners/getlog_abi_runner_impl.py:71:8: W0612: Unused variable 'db' (unused-variable)
+src/dexswapx/runners/getlog_abi_runner_impl.py:88:11: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:95:11: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:80:27: W0613: Unused argument 'args' (unused-argument)
+src/dexswapx/runners/getlog_abi_runner_impl.py:86:8: W0612: Unused variable 'cfg' (unused-variable)
+src/dexswapx/runners/getlog_abi_runner_impl.py:93:8: W0612: Unused variable 'db' (unused-variable)
+src/dexswapx/runners/getlog_abi_runner_impl.py:117:11: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:110:8: R1705: Unnecessary "else" after "return", remove the "else" and de-indent the code inside it (no-else-return)
+src/dexswapx/runners/getlog_abi_runner_impl.py:111:18: W0212: Access to a protected member _prefetch_wps_abis_etherscan of a client class (protected-access)
+src/dexswapx/runners/getlog_abi_runner_impl.py:102:24: W0613: Unused argument 'args' (unused-argument)
+src/dexswapx/runners/getlog_abi_runner_impl.py:128:11: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:156:15: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:177:11: W0718: Catching too general exception Exception (broad-exception-caught)
+src/dexswapx/runners/getlog_abi_runner_impl.py:122:0: R0912: Too many branches (13/12) (too-many-branches)
+src/dexswapx/runners/getlog_abi_runner_impl.py:127:8: W0612: Unused variable 'perf' (unused-variable)
+src/dexswapx/runners/getlog_abi_runner_impl.py:13:0: W0611: Unused import asyncio (unused-import)
+src/dexswapx/runners/getlog_abi_runner_impl.py:18:0: W0611: Unused Any imported from typing (unused-import)
+src/dexswapx/runners/getlog_abi_runner_impl.py:18:0: W0611: Unused Dict imported from typing (unused-import)
+src/dexswapx/runners/getlog_abi_runner_impl.py:18:0: W0611: Unused List imported from typing (unused-import)
+src/dexswapx/runners/getlog_abi_runner_impl.py:18:0: W0611: Unused Optional imported from typing (unused-import)
+src/dexswapx/runners/getlog_abi_runner_impl.py:25:0: W0611: Unused Timer imported from dexswapx.utils.helpers (unused-import)
+src/dexswapx/runners/getlog_abi_runner_impl.py:28:4: W0611: Unused HealthMonitor imported from dexswapx.monitoring.health_monitor (unused-import)
+
+-----------------------------------
+Your code has been rated at 7.19/10
+

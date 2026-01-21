@@ -1,0 +1,8 @@
+************* Module src.runners.getlog_abi_runner
+src/runners/getlog_abi_runner.py:126:8: C0415: Import outside toplevel (dexswapx.runners.getlog_abi_runner_impl.run_getlog_abi_runner) (import-outside-toplevel)
+src/runners/getlog_abi_runner.py:143:36: W0613: Unused argument 'frame' (unused-argument)
+src/runners/getlog_abi_runner.py:163:11: W0718: Catching too general exception Exception (broad-exception-caught)
+
+------------------------------------------------------------------
+Your code has been rated at 9.58/10 (previous run: 6.76/10, +2.83)
+
