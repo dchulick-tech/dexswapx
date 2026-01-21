@@ -1,0 +1,36 @@
+src/runners/getlog_abi_runner.py:18:1: F401 'os' imported but unused
+src/runners/getlog_abi_runner.py:23:1: F401 'datetime.datetime' imported but unused
+src/runners/getlog_abi_runner.py:23:1: F401 'datetime.timezone' imported but unused
+src/runners/getlog_abi_runner.py:25:1: F401 'typing.Any' imported but unused
+src/runners/getlog_abi_runner.py:25:1: F401 'typing.Dict' imported but unused
+src/runners/getlog_abi_runner.py:56:5: F811 redefinition of unused 'LoggingManager' from line 28
+src/runners/getlog_abi_runner.py:57:5: F811 redefinition of unused 'get_config_manager' from line 27
+src/runners/getlog_abi_runner.py:58:5: F811 redefinition of unused 'get_database_manager' from line 29
+src/runners/getlog_abi_runner.py:62:5: F401 'dexswapx.utils.cli_helpers.create_config_helpers' imported but unused
+src/runners/getlog_abi_runner.py:170:13: F841 local variable 'db_manager' is assigned to but never used
+src/runners/getlog_abi_runner.py:188:9: F841 local variable 'health_status' is assigned to but never used
+src/runners/getlog_abi_runner.py:324:27: F541 f-string is missing placeholders
+src/runners/getlog_abi_runner.py:329:27: F541 f-string is missing placeholders
+src/runners/getlog_abi_runner.py:345:101: E501 line too long (101 > 100 characters)
+src/runners/getlog_abi_runner.py:364:5: F841 local variable 'db' is assigned to but never used
+src/runners/getlog_abi_runner.py:401:30: F541 f-string is missing placeholders
+src/runners/getlog_abi_runner.py:532:101: E501 line too long (111 > 100 characters)
+src/runners/getlog_abi_runner.py:569:46: F541 f-string is missing placeholders
+src/runners/getlog_abi_runner.py:571:101: E501 line too long (101 > 100 characters)
+src/runners/getlog_abi_runner.py:574:101: E501 line too long (102 > 100 characters)
+src/runners/getlog_abi_runner.py:596:101: E501 line too long (101 > 100 characters)
+src/runners/getlog_abi_runner.py:599:101: E501 line too long (101 > 100 characters)
+src/dexswapx/services/getlog_abi_service.py:22:1: F401 'binascii' imported but unused
+src/dexswapx/services/getlog_abi_service.py:23:1: F401 'hashlib' imported but unused
+src/dexswapx/services/getlog_abi_service.py:28:1: F401 'typing.Union' imported but unused
+src/dexswapx/services/getlog_abi_service.py:30:1: F401 'dexswapx.core.config_interface.BasicConfigAdapter' imported but unused
+src/dexswapx/services/getlog_abi_service.py:30:1: F401 'dexswapx.core.config_interface.ConfigAdapter' imported but unused
+src/dexswapx/services/getlog_abi_service.py:30:1: F401 'dexswapx.core.config_interface.ConfigurationInterface' imported but unused
+src/dexswapx/services/getlog_abi_service.py:30:1: F401 'dexswapx.core.config_interface.DictConfigAdapter' imported but unused
+src/dexswapx/services/getlog_abi_service.py:44:5: F401 'dexswapx.services.token_service.TokenService' imported but unused
+src/dexswapx/services/getlog_abi_service.py:410:101: E501 line too long (102 > 100 characters)
+src/dexswapx/services/getlog_abi_service.py:681:101: E501 line too long (111 > 100 characters)
+src/dexswapx/services/getlog_abi_service.py:868:32: E203 whitespace before ':'
+src/dexswapx/services/getlog_abi_service.py:1026:101: E501 line too long (111 > 100 characters)
+src/dexswapx/services/getlog_abi_service.py:1270:101: E501 line too long (116 > 100 characters)
+src/dexswapx/services/getlog_abi_service.py:1850:9: F401 'aiohttp' imported but unused
