@@ -1,0 +1,76 @@
+src/runners/getlog_abi_runner.py
+    F 354:0 amain - F
+    F 222:0 run_diagnostics - D
+    F 158:0 run_health_check - B
+    F 32:0 _ensure_src_on_syspath - B
+    F 128:0 _build_cfg_db - A
+    F 79:0 build_arg_parser - A
+    F 646:0 main - A
+
+7 blocks (classes, functions, methods) analyzed.
+Average complexity: C (13.714285714285714)
+src/dexswapx/services/getlog_abi_service.py
+    M 841:4 GetLogAbiService._prefetch_wps_abis_etherscan - D
+    M 297:4 GetLogAbiService._get_alchemy_chain_tip_enhanced - D
+    M 1221:4 GetLogAbiService._call_nownodes_getlogs_optimized - C
+    M 1316:4 GetLogAbiService._call_alchemy_getlogs_optimized - C
+    M 242:4 GetLogAbiService._get_nownodes_chain_tip_enhanced - C
+    M 1467:4 ResponseNormalizer.normalize_chain_tip_response - C
+    M 1531:4 ResponseNormalizer.normalize_logs_response - C
+    M 524:4 GetLogAbiService.convert_log_to_db_tuple_optimized - C
+    M 1041:4 GetLogAbiService._validate_provider_configuration - C
+    M 949:4 GetLogAbiService._fetch_nownodes_logs - C
+    C 1463:0 ResponseNormalizer - C
+    M 423:4 GetLogAbiService._make_provider_call_optimized - C
+    M 1419:4 GetLogAbiService.fetch_contract_abi_etherscan - C
+    F 66:0 _parse_block_number_from_response - C
+    M 1162:4 GetLogAbiService.get_chain_tip_safe - C
+    M 1717:4 JsonRpcClient.normalize_topics - C
+    M 364:4 GetLogAbiService.fetch_logs_with_streaming_optimization - B
+    M 1112:4 GetLogAbiService._initialize_api_components_safe - B
+    M 1576:4 ResponseNormalizer.normalize_error_response - B
+    M 481:4 GetLogAbiService.deduplicate_logs_streaming - B
+    M 1822:4 JsonRpcClient.eth_getLogs - B
+    C 103:0 GetLogAbiService - B
+    M 167:4 GetLogAbiService._normalize_addresses - B
+    M 1694:4 JsonRpcClient.normalize_address - B
+    M 1758:4 JsonRpcClient.build_get_logs_payload - B
+    M 738:4 GetLogAbiService._bump_api_stats - B
+    M 813:4 GetLogAbiService._ensure_provider_abis_processed - B
+    C 1618:0 JsonRpcClient - B
+    M 111:4 GetLogAbiService.__init__ - A
+    M 602:4 GetLogAbiService._hex_to_bytes_optimized - A
+    M 620:4 GetLogAbiService._hex_to_bytes_20_optimized - A
+    M 638:4 GetLogAbiService._hex_to_bytes_32_optimized - A
+    M 685:4 GetLogAbiService._update_provider_stats - A
+    M 924:4 GetLogAbiService._ensure_all_abis_processed - A
+    M 1630:4 JsonRpcClient.__init__ - A
+    M 1676:4 JsonRpcClient.to_hex0x_block - A
+    M 1020:4 GetLogAbiService.fetch_abi_from_etherscan - A
+    M 230:4 GetLogAbiService._with_timeout - A
+    M 780:4 GetLogAbiService._record_provider_ok - A
+    M 793:4 GetLogAbiService.fetch_logs_streaming - A
+    M 1668:4 JsonRpcClient.__aexit__ - A
+    M 1802:4 JsonRpcClient.post - A
+    F 49:0 _get_dexscreener - A
+    M 186:4 GetLogAbiService._post_json_with_timeout - A
+    M 660:4 GetLogAbiService.is_provider_healthy - A
+    M 674:4 GetLogAbiService._mark_provider_error - A
+    M 766:4 GetLogAbiService._record_provider_error - A
+    M 1398:4 GetLogAbiService.fetch_contract_abi - A
+    C 99:0 ApiResponseError - A
+    M 163:4 GetLogAbiService._to_hex_block - A
+    M 223:4 GetLogAbiService._parse_chain_tip_response - A
+    M 664:4 GetLogAbiService.mark_provider_unhealthy - A
+    M 669:4 GetLogAbiService.mark_provider_healthy - A
+    M 708:4 GetLogAbiService.get_provider_stats - A
+    M 720:4 GetLogAbiService.fetch_logs_from_provider - A
+    M 728:4 GetLogAbiService.convert_log_to_tuple - A
+    M 734:4 GetLogAbiService.deduplicate_logs - A
+    M 1659:4 JsonRpcClient.__aenter__ - A
+    M 1796:4 JsonRpcClient.make_get_logs_request - A
+
+59 blocks (classes, functions, methods) analyzed.
+Average complexity: B (7.864406779661017)
+src/dexswapx/processors/getlog_abi_processor.py
+    ERROR: unmatched ')' (<unknown>, line 368)
