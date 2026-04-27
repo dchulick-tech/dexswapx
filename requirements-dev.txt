@@ -19,7 +19,7 @@ bandit>=1.7.5  # Security linting
 # Development utilities
 ipython>=8.18.1  # Enhanced Python shell
 ipdb>=0.13.13  # Debugger
-watchdog>=3.0.0  # File system monitoring
+watchdog>=6.0.0  # File system monitoring
 python-language-server>=0.36.2
 
 # Documentation
